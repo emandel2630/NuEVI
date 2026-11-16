@@ -12,6 +12,10 @@
 #include "settings.h"
 #include "led.h"
 #include "chordvoicer.h"
+#include "keytracker.h"
+#include "harmonizer.h"
+#include "chordfx.h"
+#include "loopmirror.h"
 
 /*
 NAME:                 NuEVI
@@ -108,6 +112,26 @@ unsigned short chordBass;          // 0 - a bassist is present (rootless), 1 - w
 unsigned short chordLil;           // low interval limit offset, stored 0-18 for -12..+6 semitones
 unsigned short chordTemp;          // softmax temperature x10
 unsigned short chordTop;           // top voice ceiling, semitones below B4 (0-5)
+unsigned short chordFrom;          // PLAY: CHORD_FROM_KEY (ROOT) or CHORD_FROM_MEL (MELODY)
+unsigned short chordVoicing;       // VOICING: CHORD_VOICING_TRI, _7TH or _JAZZ
+unsigned short chordKeyFind;       // KEY FIND: CHORD_KEY_FIND_AUTO, _ARP or _SET
+unsigned short chordKey;           // KEY, stored: 0-23 (12+ minor), fixed in SET, start key otherwise
+unsigned short chordKeyNow;        // the key in use right now, mirrored for the KEY menu
+unsigned short chordStrum;         // STRUM: 0 off, else x5 ms between chord notes
+unsigned short chordArp;           // ARP: ChordArpMode
+unsigned short chordArpOct;        // ARP OCT: 1-3
+unsigned short chordArpBpm;        // ARP BPM: 40-240
+unsigned short chordArpDiv;        // ARP NOTE: 0 1/8, 1 1/8T, 2 1/16, 3 1/16T
+unsigned short chordInversion;     // INVERSION: 0 SMOOTH, 1 ROOT
+unsigned short chordChange;        // CHANGE: CHORD_CHANGE_OFF / PLATES / TRILLS
+unsigned short chordShow;          // SHOW: CHORD_SHOW_OFF / NAME / ROMAN / BOTH
+unsigned short chordKeyChoice;     // KEY menu: 0 AUTO, 1 ARP, 2+ fixed key chordKey + 2
+static LoopMirror loopMirror;        // the synth looper's state, for the looper light
+int16_t loopLightLevel = -1;          // P LED level while the looper light is on, -1 = off (led.cpp)
+byte chordPlateBits = 0;           // CHANGE PLATES: bit 0 down plate (minor), bit 1 up plate (dominant)
+byte chordTrillBitsRead = 0;       // trill keys touched now: bit 0 trill 1, bit 1 trill 2, bit 2 trill 3
+byte chordTrillBits = 0;           // ...deglitched with the fingering
+byte lastTrillBitsRead = 0;
 unsigned short otfKey;             //OFF:ON
 unsigned short breathInterval = 6; // 3-15
 
@@ -536,20 +560,47 @@ byte activeNote;              // note playing
 // recomputed at release time - the player records what was sent and replays it.
 ChordPlayer chordPlayer;      // which voices are sounding, and on what chord
 bool chordNoteActive = false; // this note was STARTED in chord mode
-byte chordSlot = 4;           // deglitched roller slot; 4 is the dom7 resting position
-byte chordSlotRead = 0;       // raw roller slot, before deglitching
-int chordRootRead = 0;        // fingered note with the roller's contribution removed
-byte chordRootPc = 0;         // deglitched root pitch class, 0-11
+bool chordKeyNote = false;    // the active chord note was started with CHORD FROM KEY or MEL
+bool chordMelNote = false;    // ...and with CHORD FROM MEL: the fingered note is the melody on top
+byte chordMelodyNote = CHORD_NONE; // MEL: the melody note the sounding chord was built under
+unsigned long chordLastReleaseMs = 0; // last breath release, for MEL phrase starts
+Harmonizer harmonizer;        // CHORD FROM MEL: picks the chord under the melody
+KeyTracker keyTracker;        // CHORD FROM KEY: what key the player is in (AUTO/ARP)
+ChordFx chordFx;              // strum and arpeggiator between the chord player and MIDI
+bool chordArpNote = false;    // the active chord note is being arpeggiated (latched at attack)
+bool chordStrumming = false;  // chord voices being emitted now are a fresh attack, so strum them
+uint8_t chordStrumOrder = 0;  // position of the next emitted voice within that attack
+bool keySetNote = false;      // the active note is a key-set gesture, not a played note
+bool specialAllOffPending = false; // Special touched alone in chord mode: all-off on release...
+bool specialHoldUsed = false;      // ...unless the hold was used for a gesture meanwhile
+bool loopArmRequest = false;       // LOOP pinky pressed while Special held: arm the poly mode
 
 // Defined below, alongside the harmonizer emitters. Declared here because the
 // breath state machine calls them well before that point and these take types
 // the .ino auto-prototyper should not be trusted with.
 static inline bool chordModeOn();
-static ChordQuality chordQualityFromSlot(byte slot);
-static void chordStart(byte rootPc, byte slot, byte velocity);
-static void chordRevoice(byte rootPc, byte slot, byte velocity);
 static void chordStop();
 static void chordAnnounce(unsigned long now);
+static inline bool keyModeSelected();
+static bool chordTrillsActive() __attribute__((unused)); // NuEVI only: NuRAD has no trill keys
+static bool chordPlatesActive();
+static void chordShowPlayed();
+static ChordQuality chordKeyQuality(byte note);
+static inline bool keyListening();
+static void keyTrackOn(byte note, bool isRoot);
+static void keyTrackOff();
+static void chordKeyStart(byte note, byte velocity, bool fresh);
+static void chordFxAfterStart(byte velocity, bool fresh);
+static bool keyGestureReady();
+static void chordKeyGesture(byte note, byte velocity);
+static void loopButtonService(unsigned long now);
+static void chordMidiOn(uint8_t note, uint8_t velocity, void *user);
+static void chordMidiOff(uint8_t note, void *user);
+static void loopButtonArmGesture(unsigned long now);
+static void loopLightService(unsigned long now);
+static void chordMelodyService(unsigned long now);
+static byte chordPinkyFilter(byte raw, unsigned long now);
+static byte breathVelocity();
 byte startNote = 36;          // set startNote to C (change this value in steps of 12 to start in other octaves)
 int slurBase;                 // first note in slur sustain chord
 
@@ -890,6 +941,13 @@ void setup() {
 
     // Globals zero-initialise, but "nothing sounding" is CHORD_NONE, not 0.
     chordPlayerInit(&chordPlayer);
+    harmonizerReset(&harmonizer);
+    // Start in the stored key. In AUTO the first phrase can still overrule it
+    // quickly, because nothing has established it yet.
+    keyTrackerInit(&keyTracker, (uint8_t)(chordKey % KEY_COUNT), (uint8_t)chordKeyFind);
+    chordKeySync();
+    chordFxInit(&chordFx);
+    loopMirrorInit(&loopMirror);
 
     statusLedOn(); // Switch on the onboard LED to indicate power on/ready
 #if defined(PLATFORM_R1)
@@ -1136,12 +1194,26 @@ void loop() {
                         } else
                             slurSostenuto = 0;
                     }
+                    specialHoldUsed = false;
+                    specialAllOffPending = false;
                     if (!K1 && !K4 && !K5 && !K2 && !pinkyKey) {
-                        slurSustain = 0;
-                        parallelChord = 0;
-                        subOctaveDouble = 0;
-                        rotatorOn = 0;
-                        slurSostenuto = 0;
+                        if (polySelect == PolySelect::EChordMode) {
+                            // Chord mode: all-off on RELEASE instead, so Special
+                            // can also be held for a gesture (blow a note to set
+                            // the key, or LOOP pinky to arm) without disarming.
+                            specialAllOffPending = true;
+                        } else {
+                            slurSustain = 0;
+                            parallelChord = 0;
+                            subOctaveDouble = 0;
+                            rotatorOn = 0;
+                            slurSostenuto = 0;
+                        }
+                    }
+                    if (pinkyKey && (pinkySetting == LOOP)) {
+                        // Old arming order with the pinky as looper button:
+                        // the pinky press already sent a loop TAP. Take it back.
+                        loopButtonArmGesture(millis());
                     }
                     if (pinkyKey) {
                         if (!rotatorOn) {
@@ -1153,10 +1225,31 @@ void loop() {
                         } else
                             rotatorOn = 0;
                     }
+                } else if (specialAllOffPending && !specialHoldUsed) {
+                    // Special released without being used for a gesture.
+                    slurSustain = 0;
+                    parallelChord = 0;
+                    subOctaveDouble = 0;
+                    rotatorOn = 0;
+                    slurSostenuto = 0;
+                    specialAllOffPending = false;
+                } else {
+                    specialAllOffPending = false;
                 }
+            }
+            if (loopArmRequest) {
+                // LOOP pinky pressed while Special is held: always arms.
+                loopArmRequest = false;
+                specialHoldUsed = true;
+                rotatorOn = 1;
+                currentRotation = 3;
+                slurSustain = 0;
+                parallelChord = 0;
+                subOctaveDouble = 0;
             }
             lastSpecialKey = specialKey;
         } else {
+            loopArmRequest = false;
             rotatorOn = 0;
             slurSustain = 0;
             parallelChord = 0;
@@ -1208,49 +1301,69 @@ void loop() {
                     velocitySend = velocity;
                 breath(); // send breath data
                 fingeredNote = noteValueCheck(fingeredNote);
-                // Latch the mode for the whole life of this note. polySelect
-                // is menu-writable at any time, including mid-note, so
-                // dispatching on the live value would let a note be started by
-                // one path and released by the other - stranding it.
-                chordNoteActive = chordModeOn();
-                if (chordNoteActive) {
-                    // Register comes from the voicer, so the fingered note is
-                    // never sounded - only its root pitch class is used.
-                    chordStart(chordRootPc, chordSlot, velocitySend);
+                if (keyGestureReady()) {
+                    // Special held while blowing: set the key from this note
+                    // and play its tonic chord as confirmation, instead of
+                    // playing the note.
+                    keySetNote = true;
+                    chordKeyGesture(fingeredNote, velocitySend);
+                    activeNote = fingeredNote;
+                    mainState = NOTE_ON;
                 } else {
-                    if (priority) {                                 // mono prio to last chord note
-                        midiSendNoteOn(fingeredNote, velocitySend); // send Note On message for new note
-                    }
-                    if (parallelChord) {
-                        for (int i = 0; i < addedIntervals; i++) {
-                            midiSendNoteOn(noteValueCheck(fingeredNote + slurInterval[i]), velocitySend); // send Note On message for new note
+                    // Latch the mode for the whole life of this note. polySelect
+                    // is menu-writable at any time, including mid-note, so
+                    // dispatching on the live value would let a note be started by
+                    // one path and released by the other - stranding it.
+                    chordNoteActive = chordModeOn();
+                    chordKeyNote = chordNoteActive && keyModeSelected();
+                    chordMelNote = chordKeyNote && (chordFrom == CHORD_FROM_MEL);
+                    chordArpNote = chordNoteActive && (chordArp != CHORD_ARP_OFF);
+                    chordFx.strumMs = (uint8_t)(chordStrum * 5);
+                    if (chordKeyNote) {
+                        // PLAY ROOT: the fingered note is the root, register and all,
+                        // and the key (or a CHANGE override) decides the chord.
+                        // PLAY MELODY: it is the top, and the chord goes under it.
+                        chordKeyStart(fingeredNote, velocitySend, true);
+                    } else {
+                        if (priority) {                                 // mono prio to last chord note
+                            midiSendNoteOn(fingeredNote, velocitySend); // send Note On message for new note
                         }
-                    }
-                    if (slurSustain) {
-                        midiSendControlChange(64, 127);
-                        slurBase = fingeredNote;
-                        addedIntervals = 0;
-                    }
-                    if (subOctaveDouble) {
-                        midiSendNoteOn(noteValueCheck(fingeredNote - 12), velocitySend);
                         if (parallelChord) {
                             for (int i = 0; i < addedIntervals; i++) {
-                                midiSendNoteOn(noteValueCheck(fingeredNote + slurInterval[i] - 12), velocitySend); // send Note On message for new note
+                                midiSendNoteOn(noteValueCheck(fingeredNote + slurInterval[i]), velocitySend); // send Note On message for new note
                             }
                         }
+                        if (slurSustain) {
+                            midiSendControlChange(64, 127);
+                            slurBase = fingeredNote;
+                            addedIntervals = 0;
+                        }
+                        if (subOctaveDouble) {
+                            midiSendNoteOn(noteValueCheck(fingeredNote - 12), velocitySend);
+                            if (parallelChord) {
+                                for (int i = 0; i < addedIntervals; i++) {
+                                    midiSendNoteOn(noteValueCheck(fingeredNote + slurInterval[i] - 12), velocitySend); // send Note On message for new note
+                                }
+                            }
+                        }
+                        if (rotatorOn) {
+                            startHarmonizerNotes(fingeredNote);
+                        }
+                        if (!priority) {                                // mono prio to base note
+                            midiSendNoteOn(fingeredNote, velocitySend); // send Note On message for new note
+                        }
+                        if (slurSostenuto) {
+                            midiSendControlChange(66, 127);
+                        }
                     }
-                    if (rotatorOn) {
-                        startHarmonizerNotes(fingeredNote);
-                    }
-                    if (!priority) {                                // mono prio to base note
-                        midiSendNoteOn(fingeredNote, velocitySend); // send Note On message for new note
-                    }
-                    if (slurSostenuto) {
-                        midiSendControlChange(66, 127);
-                    }
+                    // KEY FIND AUTO/ARP listens to the melody while chords are disarmed, so
+                    // the key is known by the time the player switches to comping; armed,
+                    // only an arpeggio declaration moves it (see keyTrackOn).
+                    // After the note-ons, so the analysis never delays the attack.
+                    keyTrackOn(fingeredNote, chordNoteActive);
+                    activeNote = fingeredNote;
+                    mainState = NOTE_ON;
                 }
-                activeNote = fingeredNote;
-                mainState = NOTE_ON;
             }
         } else {
             // Value fell below threshold before velocity sample delay time passed. Return to
@@ -1261,7 +1374,10 @@ void loop() {
         if ((pressureSensor < breathThrVal) && !gateOpen) {
             // Value has fallen below threshold - turn the note off
             activeNote = noteValueCheck(activeNote);
-            if (chordNoteActive) {
+            if (keySetNote) {
+                chordFxArpStop(&chordFx, chordMidiOff, nullptr); // end the key confirmation
+                keySetNote = false;
+            } else if (chordNoteActive) {
                 // Replay exactly what was sent. The voicing was chosen, not
                 // derived, so it cannot be recomputed from activeNote the way
                 // the harmonizer offsets are.
@@ -1270,6 +1386,8 @@ void loop() {
                 // that did engage them is always released by the branch below.
                 chordStop();
                 chordNoteActive = false;
+                chordKeyNote = false;
+                chordMelNote = false;
             } else {
                 if (priority) {
                     midiSendNoteOff(activeNote); //  send Note Off message
@@ -1300,28 +1418,37 @@ void loop() {
                     midiSendControlChange(66, 0);
                 }
             }
+            keyTrackOff();
+            chordLastReleaseMs = millis();
             breathLevel = 0;
             mainState = NOTE_OFF;
         } else {
-            if (chordNoteActive) {
-                // Chord mode keys on (root pitch class, roller slot) rather
-                // than on the note number. A roller move changes fingeredNote
-                // by a whole octave, which the legacy test below would read as
-                // a new note and retrigger; here it is a quality change and
-                // must revoice in place instead (spec section 9).
-                ChordQuality chordQuality = chordQualityFromSlot(chordSlot);
-                if (chordPlayerWouldChange(&chordPlayer, chordRootPc, chordQuality)) {
+            if (keySetNote) {
+                // Key confirmation: hold it, whatever the fingers do.
+            } else if (chordKeyNote) {
+                // CHORD FROM KEY keys on the exact fingered note: a new fingering
+                // or an octave roller move is a new chord, retriggered, with
+                // its quality taken from the key as it stands now. MEL: a new
+                // melody note is a new block chord under it.
+                const byte root = noteValueCheck(fingeredNote);
+                if (root != (chordMelNote ? chordMelodyNote : chordPlayer.activeRootPc)) {
                     if (!velocity) {
                         unsigned int breathValHires = breathCurve(map(constrain(breathLevel, breathThrVal, breathMaxVal), breathThrVal, breathMaxVal, 0, 16383));
                         velocitySend = (breathValHires >> 7) & 0x007F;
                         velocitySend = constrain(velocitySend + velocitySend * .1 * velBias, 1, 127);
                     }
-                    if (chordPlayer.activeRootPc != chordRootPc) {
-                        chordStart(chordRootPc, chordSlot, velocitySend); // new root, retrigger every voice
-                    } else {
-                        chordRevoice(chordRootPc, chordSlot, velocitySend); // roller only, no attack transient
-                    }
-                    activeNote = noteValueCheck(fingeredNote);
+                    chordKeyStart(root, velocitySend, false);
+                    keyTrackOn(root, true);
+                    activeNote = root;
+                } else if (!chordMelNote && chordPlayer.activeQuality != (uint8_t)chordKeyQuality(root)) {
+                    // Same root, a plate or trill key changed the quality:
+                    // revoice in place, so shared voices keep sounding.
+                    ChordVoicerConfig cfg;
+                    chordBuildConfig(&cfg, root);
+                    chordPlayerRevoice(&chordPlayer, root, chordKeyQuality(root), breathVelocity(), &cfg,
+                                       chordEmitOn, chordEmitOff, nullptr);
+                    chordFxAfterStart(breathVelocity(), false);
+                    chordShowPlayed();
                 }
             } else if (noteValueCheck(fingeredNote) != activeNote) {
                 // Player has moved to a new fingering while still blowing.
@@ -1394,6 +1521,7 @@ void loop() {
                         slurInterval[addedIntervals - 1] = fingeredNote - slurBase;
                     }
                 }
+                keyTrackOn(fingeredNote, false); // the key finder listens to the melody while disarmed
                 activeNote = fingeredNote;
             }
         }
@@ -1402,8 +1530,16 @@ void loop() {
     }
     // Is it time to send more CC data?
     currentTime = millis();
+    // Strummed notes and arpeggio steps fall due between loop passes.
+    chordFxService(&chordFx, currentTime, chordMidiOn, chordMidiOff, nullptr);
+    loopButtonService(currentTime);
+    loopLightService(currentTime);
+    chordMelodyService(currentTime);
     if ((currentTime - ccBreathSendTime) >= breathInterval) {
         breath();
+        // Arpeggio notes take their velocity from the breath as it is now.
+        if (chordFx.arpActive && !keySetNote)
+            chordFx.arpVel = breathVelocity();
         ccBreathSendTime = currentTime;
     }
     if (currentTime - ccSendTime > CC_INTERVAL) {
@@ -1554,7 +1690,7 @@ static inline bool chordModeOn() {
     // comping mid-tune without diving into the menu - which matters here more
     // than for the harmonizers, because arming this also changes what the
     // octave rollers mean.
-    return ((polySelect == PolySelect::EChordMode) || (polySelect == PolySelect::EChordSimple)) && rotatorOn;
+    return (polySelect == PolySelect::EChordMode) && rotatorOn;
 }
 
 // Tell the synth whether chord mode is armed: CC86 = 127 armed, 0 disarmed.
@@ -1569,6 +1705,8 @@ static void chordAnnounce(unsigned long now) {
     static unsigned long lastSent = 0;
     const bool on = chordModeOn();
     if (sent < 0 || on != (sent == 1)) {
+        if (sent >= 0)
+            menuShowChordKey(on); // armed: the key on the display for 10 s
         midiSendControlChange(CHORD_STATE_CC, on ? 127 : 0);
         sent = on ? 1 : 0;
         lastSent = now;
@@ -1578,9 +1716,9 @@ static void chordAnnounce(unsigned long now) {
     }
 }
 
-static void chordBuildConfig(ChordVoicerConfig *cfg) {
+// anchor: the fingered note; the register follows it.
+static void chordBuildConfig(ChordVoicerConfig *cfg, int anchor) {
     chordVoicerDefaults(cfg);
-    cfg->simple = (polySelect == PolySelect::EChordSimple) ? 1 : 0;
     cfg->bassMode = chordBass ? CHORD_BASS_SELF : CHORD_BASS_EXTERNAL;
     cfg->lilOffset = (int8_t)((int)chordLil - 12);
     cfg->tempTenths = (uint8_t)chordTemp;
@@ -1590,53 +1728,650 @@ static void chordBuildConfig(ChordVoicerConfig *cfg) {
     // the root would stop being the bottom of the chord.
     cfg->topLo = (uint8_t)(58 - chordTop);
     cfg->topHi = (uint8_t)(71 - chordTop);
+
+    cfg->anchor = (uint8_t)anchor;
+    if (chordVoicing == CHORD_VOICING_BARB) {
+        cfg->barbershop = 1; // the fingered root is the bass
+    } else if (chordVoicing == CHORD_VOICING_JAZZ) {
+        chordVoicerFollowRegister(cfg, (uint8_t)anchor); // jazz voicings, moved by octaves
+    } else {
+        cfg->anchored = 1; // close position around the fingered note
+        cfg->rootPosition = chordInversion ? 1 : 0;
+    }
 }
 
-static ChordQuality chordQualityFromSlot(byte slot) {
-    // octaveR is 0-7: slot 0 means no roller is touched and slot 7 is the bonus
-    // octave only rollerMode 3 can reach. Chord mode has six qualities, so
-    // clamp into 1-6.
-    if (slot < 1)
-        slot = 1;
-    if (slot > 6)
-        slot = 6;
-    return (ChordQuality)(slot - 1);
+// SOUND TRI: the triad a seventh-chord choice stands for (dom7 is kept, as V7
+// is in the key's chords). SOUND BARB: four voices, so sevenths stay - except
+// maj7, which barbershop never sings (the tonic is a major triad).
+static ChordQuality chordForVoicing(ChordQuality q) {
+    if (chordVoicing == CHORD_VOICING_BARB)
+        return (q == CQ_MAJ7) ? CQ_MAJ : q;
+    if (chordVoicing != CHORD_VOICING_TRI)
+        return q;
+    switch (q) {
+    case CQ_DIM7:
+    case CQ_M7B5:
+        return CQ_DIM;
+    case CQ_MIN7:
+        return CQ_MIN;
+    case CQ_MAJ7:
+        return CQ_MAJ;
+    case CQ_SUS7:
+        return CQ_SUS4;
+    default:
+        return q;
+    }
 }
 
-static void chordEmitOn(uint8_t note, uint8_t velocity, void *__unused user) {
+// CHANGE: overriding the key's chord while playing, without the octave
+// rollers (which stay octave rollers) or the fingering.
+//
+// PLATES - the pitch-bend plates, which bend nothing while chords are armed,
+// and the pinky key, which is a chord key while they are:
+//                 alone           + pinky
+//   no plate      the key's chord major 7 (a major chord the key lacks)
+//   up plate      dominant 7      half-diminished m7b5
+//   down plate    minor 7         diminished 7
+// Secondary dominants (G7 in Eb), the minor ii of a ii-V (Bbm7 Eb7), major
+// chords borrowed or from a key change, the minor ii-V's m7b5, passing dims.
+// Both plates at once mean nothing: the plate touched first counts.
+static const ChordQuality PLATE_QUALITY[3] = {CQ_ALL_COUNT, CQ_MIN7, CQ_DOM7};
+static const ChordQuality PINKY_QUALITY[3] = {CQ_MAJ7, CQ_DIM7, CQ_M7B5};
+static byte chordPlateFirst = 0; // the plate touched first while both are held (1 down, 2 up)
+
+// The pinky as chord key: while CHANGE PLATES is active it is hidden from its
+// usual job - the looper button, quick transpose ... - which it does again
+// once chords are disarmed. A pinky already held when they became active
+// counts only after it is let go (it may still be the arming touch).
+static bool chordPinkyHeld = false;
+
+static byte chordPinkyFilter(byte raw, unsigned long __unused now) {
+    static bool wasActive = false, waitRelease = false;
+    const bool active = chordPlatesActive();
+    if (active && !wasActive)
+        waitRelease = raw;
+    wasActive = active;
+    if (!raw)
+        waitRelease = false;
+    if (!active) {
+        chordPinkyHeld = false;
+        return raw;
+    }
+    chordPinkyHeld = raw && !waitRelease;
+    return 0;
+}
+
+// TRILLS - nothing touched: the key's own chord. Otherwise (trill 1 is the +2
+// key, trill 2 the +1 key, trill 3 the third trill key):
+//   trill 1          minor        m7       trill 1+2    half-dim  m7b5
+//   trill 2          dominant     7        trill 2+3    sus       7sus4
+//   trill 3          major        maj7     trill 1+3    dim       dim7
+//                                          all three    dim       dim7
+// Single keys are the everyday changes (ii-V-I qualities); pairs the rarer.
+static const ChordQuality TRILL_QUALITY[8] = {
+    CQ_ALL_COUNT, // none: from the key
+    CQ_MIN7,      // 1
+    CQ_DOM7,      // 2
+    CQ_M7B5,      // 1+2
+    CQ_MAJ7,      // 3
+    CQ_DIM7,      // 1+3
+    CQ_SUS7,      // 2+3
+    CQ_DIM7,      // 1+2+3
+};
+
+// While chords are armed, the chosen control stops doing its usual job: the
+// trill keys stop moving the pitch (PLAY ROOT only - a tune needs them), the
+// plates stop bending and the pinky is a chord key (both PLAY modes; in MEL
+// they ask the harmonizer for a chord type, see chordPlateWant).
+static bool chordTrillsActive() {
+    return (chordChange == CHORD_CHANGE_TRILLS) && (polySelect == PolySelect::EChordMode) && rotatorOn &&
+           (chordFrom == CHORD_FROM_KEY);
+}
+static bool chordPlatesActive() {
+    return (chordChange == CHORD_CHANGE_PLATES) && (polySelect == PolySelect::EChordMode) && rotatorOn;
+}
+
+// The chord type the plates and pinky ask for, or CQ_ALL_COUNT for none.
+static ChordQuality chordPlateWant() {
+    if (!chordPlatesActive() || (!chordPlateBits && !chordPinkyHeld))
+        return CQ_ALL_COUNT;
+    byte b = chordPlateBits & 3;
+    if (b == 3)
+        b = (chordPlateFirst == 1) ? 1 : 2;
+    return (chordPinkyHeld ? PINKY_QUALITY : PLATE_QUALITY)[b];
+}
+
+// The key's chords are triads for SOUND TRI and BARB (V is a dominant 7th),
+// sevenths for 7TH and JAZZ.
+static inline bool chordSevenths() {
+    return chordVoicing == CHORD_VOICING_7TH || chordVoicing == CHORD_VOICING_JAZZ;
+}
+
+// PLAY ROOT: the chord on a root - the CHANGE override if one is held, else
+// the key's chord.
+static ChordQuality chordKeyQuality(byte note) {
+    if (chordFrom == CHORD_FROM_KEY) {
+        ChordQuality q = CQ_ALL_COUNT;
+        if (chordChange == CHORD_CHANGE_TRILLS && chordTrillBits)
+            q = TRILL_QUALITY[chordTrillBits & 7];
+        else if (chordChange == CHORD_CHANGE_PLATES)
+            q = chordPlateWant();
+        if (q < CQ_ALL_COUNT)
+            return chordForVoicing(q);
+    }
+    return keyChordQuality(chordCurrentKey(), note % 12, chordSevenths() ? 1 : 0);
+}
+
+//**************************************************************
+// CHORD FROM KEY.
+//
+// The rollers and fingering work normally; the fingered note is the chord
+// root in its own register. The quality comes from the key: the KEY setting
+// (KEY FIND SET), or what keyTracker works out from the melody played while
+// disarmed, or takes from a quick arpeggio at the start of a phrase (AUTO,
+// ARP). Arming freezes the key. See keytracker.h.
+
+static inline bool keyModeSelected() {
+    return polySelect == PolySelect::EChordMode;
+}
+
+static inline bool keyListening() {
+    return keyModeSelected() && (chordKeyFind != CHORD_KEY_FIND_SET);
+}
+
+// The key chords are built in: the stored KEY in SET, else the tracker's.
+static uint8_t chordCurrentKey() {
+    return (chordKeyFind == CHORD_KEY_FIND_SET) ? (uint8_t)chordKey : keyTracker.key;
+}
+
+// Refresh what the KEY menu and the display show.
+void chordKeySync() {
+    chordKeyNow = chordCurrentKey();
+    chordKeyChoice = (chordKeyFind == CHORD_KEY_FIND_SET) ? (unsigned short)(chordKey + 2) : chordKeyFind;
+}
+
+// isRoot: the note is being played as a chord root (armed) rather than as melody.
+// While chords are armed the key does not drift: AUTO stops listening and only
+// a deliberate arpeggio declaration (a quick 3-4 note arpeggio from a rest)
+// changes it, as in ARP. In CHORD FROM MEL even that is off - the notes are
+// the tune, and a tune that opens with an arpeggio must not change the key.
+// The Special key gesture and the KEY menu always work.
+static void keyTrackOn(byte note, bool isRoot) {
+    if (!keyListening() || (isRoot && chordMelNote))
+        return;
+    keyTracker.follow = (isRoot || chordKeyFind == CHORD_KEY_FIND_ARP) ? KEY_FOLLOW_ARP : KEY_FOLLOW_AUTO;
+    keyTrackerNoteOn(&keyTracker, note, millis(), isRoot);
+    chordKeyNow = keyTracker.key;
+}
+
+static void keyTrackOff() {
+    if (!keyListening())
+        return;
+    keyTrackerNoteOff(&keyTracker, millis());
+}
+
+// KEY menu: the player picked a key by hand. In SET this is the key, full
+// stop; in AUTO/ARP it is reseeded as if declared, and listening carries on.
+// KEY. One setting in the menu: AUTO (listen), ARP (arpeggio declarations
+// only), or a fixed key - including the blues keys, which can only be chosen
+// (a blues line reads as the major key a minor third up). Stored as KEY FIND
+// (AUTO / ARP / SET) plus the key.
+
+// The Special key gesture: this key, fixed, as if picked in the menu.
+void chordKeySet(unsigned short key) {
+    chordKeyChoose((unsigned short)(2 + key % KEY_ALL_COUNT));
+}
+
+void chordKeyChoose(unsigned short choice) {
+    if (choice < 2) {
+        chordKeyFind = choice; // AUTO or ARP, starting from the key in use now
+    } else {
+        chordKeyFind = CHORD_KEY_FIND_SET;
+        chordKey = (unsigned short)((choice - 2) % KEY_ALL_COUNT);
+        keyTrackerSetKey(&keyTracker, (uint8_t)(chordKey % KEY_COUNT));
+        writeSetting(CHORDKEY_ADDR, chordKey);
+    }
+    writeSetting(CHORDKEYF_ADDR, chordKeyFind);
+    chordKeySync();
+}
+
+static void chordMidiOn(uint8_t note, uint8_t velocity, void *__unused user) {
     midiSendNoteOn(note, velocity);
 }
 
-static void chordEmitOff(uint8_t note, void *__unused user) {
+static void chordMidiOff(uint8_t note, void *__unused user) {
     midiSendNoteOff(note);
+}
+
+// The chord player emits through here. With the arpeggiator on, its voices
+// are only bookkeeping - chordFx plays them one at a time - so nothing is
+// sent. Otherwise they go through the strum queue: a fresh chord's voices
+// are spaced STRUM apart, lowest first; anything else goes out at once.
+// PLAY MEL: the chord player's note-ons are collected while it works, then
+// sent melody first - it is the note being played, so it speaks at once and
+// the synth hears it as the loudest - and the harmony after it at
+// MEL_HARMONY_VEL_PCT of its velocity, so the tune stands out (the RaspiSynth
+// turns velocity into level in chord mode; most synths do anyway).
+#define MEL_HARMONY_VEL_PCT 60
+static bool chordEmitDefer = false;
+static uint8_t chordDeferCount = 0;
+static uint8_t chordDeferNote[CHORD_MAX_VOICES];
+static uint8_t chordDeferVel[CHORD_MAX_VOICES];
+
+static void chordEmitOn(uint8_t note, uint8_t velocity, void *__unused user) {
+    if (chordArpNote)
+        return;
+    if (chordEmitDefer) {
+        if (chordDeferCount < CHORD_MAX_VOICES) {
+            chordDeferNote[chordDeferCount] = note;
+            chordDeferVel[chordDeferCount] = velocity;
+            chordDeferCount++;
+        }
+        return;
+    }
+    chordFxNoteOn(&chordFx, note, velocity, chordStrumming ? chordStrumOrder++ : 0, millis(),
+                  chordMidiOn, nullptr);
+}
+
+// Send what chordEmitOn collected: the melody (melodyNote) first, the rest
+// softer and, on a strummed attack, spaced after it.
+static void chordEmitFlush(uint8_t melodyNote) {
+    chordEmitDefer = false;
+    const unsigned long now = millis();
+    for (uint8_t i = 0; i < chordDeferCount; i++)
+        if (chordDeferNote[i] == melodyNote)
+            chordFxNoteOn(&chordFx, melodyNote, chordDeferVel[i], 0, now, chordMidiOn, nullptr);
+    uint8_t order = 0;
+    for (uint8_t i = 0; i < chordDeferCount; i++) {
+        if (chordDeferNote[i] == melodyNote)
+            continue;
+        int v = (int)chordDeferVel[i] * MEL_HARMONY_VEL_PCT / 100;
+        chordFxNoteOn(&chordFx, chordDeferNote[i], (uint8_t)(v < 1 ? 1 : v), chordStrumming ? ++order : 0, now,
+                      chordMidiOn, nullptr);
+    }
+    chordDeferCount = 0;
+}
+
+static void chordEmitOff(uint8_t note, void *__unused user) {
+    if (chordArpNote)
+        return;
+    chordFxNoteOff(&chordFx, note, chordMidiOff, nullptr);
 }
 
 static void chordStop() {
     chordPlayerStop(&chordPlayer, chordEmitOff, nullptr);
+    if (chordArpNote)
+        chordFxArpStop(&chordFx, chordMidiOff, nullptr);
+    chordArpNote = false;
 }
 
 // Drop the record of what is sounding without emitting note-offs. Called after
 // an all-notes-off, which silences the voices behind the player's back.
 void chordNotesReset() {
     chordPlayerForget(&chordPlayer);
+    chordFxForget(&chordFx);
     chordNoteActive = false;
+    chordKeyNote = false;
+    chordMelNote = false;
+    chordMelodyNote = CHORD_NONE;
+    chordArpNote = false;
+    keySetNote = false;
 }
 
-// Fresh attack, or a new root while blowing: every voice retriggers.
-static void chordStart(byte rootPc, byte slot, byte velocity) {
-    ChordVoicerConfig cfg;
-    chordBuildConfig(&cfg);
-    chordPlayerStart(&chordPlayer, rootPc, chordQualityFromSlot(slot), velocity, &cfg,
-                     chordEmitOn, chordEmitOff, nullptr);
+// After the player has a new chord: hand it to the arpeggiator if it is on.
+// fresh: a new attack (the pattern restarts) rather than a change while blowing.
+static void chordFxAfterStart(byte velocity, bool fresh) {
+    if (!chordArpNote)
+        return;
+    chordFxArpStart(&chordFx, &chordPlayer.sounding, (uint8_t)chordArp, (uint8_t)chordArpOct,
+                    chordArpStepMs(chordArpBpm, (uint8_t)chordArpDiv), 0, velocity, fresh ? 1 : 0, millis(),
+                    chordMidiOn, chordMidiOff, nullptr);
 }
 
-// Roller moved while the note is held: revoice in place, so held voices keep
-// their envelopes instead of taking a fresh attack (spec section 9).
-static void chordRevoice(byte rootPc, byte slot, byte velocity) {
+// The chord display (SHOW): tell the menu what was just played.
+static void chordShowPlayed() {
+    if (chordPlayer.activeQuality < CQ_ALL_COUNT)
+        menuChordPlayed((uint8_t)(chordPlayer.activeRootPc % 12), chordPlayer.activeQuality);
+}
+
+// PLAY ROOT attack, or a new root while blowing: every voice retriggers (strummed).
+// PLAY MELODY: note is the melody, on top of a block chord the harmonizer
+// picks from the key. A phrase starts after a rest of MEL_PHRASE_GAP_MS; a
+// tongued note inside a phrase keeps the harmony going.
+#define MEL_PHRASE_GAP_MS 700
+// A passing note (harmonizer.h) held this long was not passing after all: the
+// harmony changes under it, the way a quartet "swipes" under a held melody note.
+#define MEL_PASSING_MS 350
+static unsigned long chordMelPassingMs = 0; // when the sounding passing note began
+static ChordQuality chordMelWant = CQ_ALL_COUNT; // the plate / pinky type the sounding chord was chosen for
+
+// resolve: the held passing note is re-harmonized; retype: a plate or the
+// pinky asked for another chord type under the held note. Either way the
+// melody keeps sounding.
+static void chordMelodyPlay(byte note, byte velocity, bool fresh, bool resolve, bool retype = false) {
     ChordVoicerConfig cfg;
-    chordBuildConfig(&cfg);
-    chordPlayerRevoice(&chordPlayer, rootPc, chordQualityFromSlot(slot), velocity, &cfg,
-                       chordEmitOn, chordEmitOff, nullptr);
+    chordBuildConfig(&cfg, note);
+    cfg.melodyTop = 1; // with SOUND BARB: the melody is the lead, the tenor above it
+    cfg.anchor = note;
+    cfg.melodyVoices = (chordVoicing == CHORD_VOICING_TRI) ? 3 : 4;
+    cfg.melodyDrop2 = (chordVoicing == CHORD_VOICING_JAZZ) ? 1 : 0;
+    const bool phraseStart = fresh && (millis() - chordLastReleaseMs >= MEL_PHRASE_GAP_MS);
+    uint8_t rootPc;
+    ChordQuality quality;
+    // CHANGE PLATES: a plate or the pinky asks for a chord type; the
+    // harmonizer picks the chord of that type that fits the note.
+    const ChordQuality want = chordPlateWant();
+    chordMelWant = want;
+    if (want < CQ_ALL_COUNT)
+        harmonizerChooseTyped(&harmonizer, chordCurrentKey(), note % 12, chordSevenths(), want, &rootPc, &quality);
+    else if (resolve)
+        harmonizerResolve(&harmonizer, chordCurrentKey(), note % 12, chordSevenths(), &rootPc, &quality);
+    else
+        harmonizerChoose(&harmonizer, chordCurrentKey(), note % 12, chordSevenths(), phraseStart, &rootPc, &quality);
+    quality = chordForVoicing(quality);
+    cfg.melodyHold = harmonizer.passing; // a passing note: the voices beneath stay put
+    if (harmonizer.passing)
+        chordMelPassingMs = millis();
+    chordEmitDefer = true;
+    chordDeferCount = 0;
+    if (!fresh && chordPlayer.sounding.count) {
+        // Legato: voices the new chord shares with the old keep sounding, as a
+        // quartet holds them; only the moving voices are attacked.
+        chordPlayerRevoice(&chordPlayer, rootPc, quality, velocity, &cfg, chordEmitOn, chordEmitOff, nullptr);
+    } else {
+        chordStrumming = true;
+        chordStrumOrder = 0;
+        chordPlayerStart(&chordPlayer, rootPc, quality, velocity, &cfg, chordEmitOn, chordEmitOff, nullptr);
+    }
+    {
+        // The melody's place in the voicing: the lead (2nd from top) in a
+        // barbershop quartet, else the top.
+        const ChordVoicing &v = chordPlayer.sounding;
+        const uint8_t melodyIdx = (cfg.barbershop && v.count == 4 && v.bassCount == 1) ? 2 : (uint8_t)(v.count - 1);
+        const uint8_t melody = v.count ? v.notes[melodyIdx] : note;
+        bool attacked = false;
+        for (uint8_t i = 0; i < chordDeferCount; i++)
+            attacked |= chordDeferNote[i] == melody;
+        if (!attacked && !resolve && !retype && v.count && chordDeferCount < CHORD_MAX_VOICES) {
+            // The melody moved onto a note a harmony voice was holding: that
+            // voice kept sounding (softer). Sound it again as the melody.
+            chordFxNoteOff(&chordFx, melody, chordMidiOff, nullptr);
+            chordDeferNote[chordDeferCount] = melody;
+            chordDeferVel[chordDeferCount] = chordVoiceVelocity(velocity, v.count);
+            chordDeferCount++;
+        }
+        chordEmitFlush(melody);
+    }
+    chordStrumming = false;
+    chordMelodyNote = note;
+    chordFxAfterStart(velocity, fresh);
+    chordShowPlayed();
+}
+
+static void chordMelodyStart(byte note, byte velocity, bool fresh) {
+    chordMelodyPlay(note, velocity, fresh, false);
+}
+
+// Each loop pass: a passing note held past MEL_PASSING_MS gets its own chord,
+// and a plate or the pinky touched under a held note re-harmonizes it with
+// that chord type (letting go leaves the chord as it is).
+static void chordMelodyService(unsigned long now) {
+    if (!chordMelNote || chordMelodyNote == CHORD_NONE || !chordPlayer.sounding.count)
+        return;
+    const ChordQuality want = chordPlateWant();
+    if (want < CQ_ALL_COUNT && want != chordMelWant) {
+        chordMelodyPlay(chordMelodyNote, breathVelocity(), false, false, true);
+        return;
+    }
+    if (want == CQ_ALL_COUNT)
+        chordMelWant = CQ_ALL_COUNT; // let go: the next touch counts again
+    if (!harmonizer.passing)
+        return;
+    if (now - chordMelPassingMs < MEL_PASSING_MS)
+        return;
+    chordMelodyPlay(chordMelodyNote, breathVelocity(), false, true);
+}
+
+static void chordKeyStart(byte note, byte velocity, bool fresh) {
+    if (chordMelNote) {
+        chordMelodyStart(note, velocity, fresh);
+        return;
+    }
+    ChordVoicerConfig cfg;
+    chordBuildConfig(&cfg, note);
+    const ChordQuality quality = chordKeyQuality(note);
+    chordStrumming = true;
+    chordStrumOrder = 0;
+    chordPlayerStart(&chordPlayer, note, quality, velocity, &cfg, chordEmitOn, chordEmitOff, nullptr);
+    chordStrumming = false;
+    chordFxAfterStart(velocity, fresh);
+    chordShowPlayed();
+}
+
+// The breath-derived velocity, as computed for a note attack.
+static byte breathVelocity() {
+    if (velocity)
+        return (byte)velocity;
+    unsigned int breathValHires = breathCurve(map(constrain(breathLevel, breathThrVal, breathMaxVal), breathThrVal, breathMaxVal, 0, 16383));
+    int v = (breathValHires >> 7) & 0x007F;
+    return (byte)constrain(v + v * .1 * velBias, 1, 127);
+}
+
+//**************************************************************
+// Setting the key from the instrument.
+//
+// In chord mode with CHORD FROM KEY: touch Special (no other keys), finger a
+// note and blow. That note becomes the tonic - major, or minor if it is
+// already the tonic (blow it again to flip between the two) - and instead of
+// the note you hear the new key's tonic chord broken upwards, which works on a
+// mono patch too. Special released afterwards does not disarm chord mode.
+
+static bool keyGestureReady() {
+    return keyModeSelected() && specialKey && specialAllOffPending;
+}
+
+#define KEY_CONFIRM_STEP_MS 110
+
+static void chordKeyGesture(byte note, byte vel) {
+    specialHoldUsed = true;
+    const uint8_t tonic = note % 12;
+    const uint8_t cur = chordCurrentKey();
+    // Same tonic again steps major -> minor -> blues -> minor blues -> major;
+    // a new tonic starts major.
+    const uint8_t key = (cur % 12 == tonic) ? (uint8_t)((cur + KEY_MINOR) % KEY_ALL_COUNT) : tonic;
+    chordKeySet(key);       // fixed, saved, as if picked in the menu
+    menuShowChordKey(true); // and on the display
+
+    ChordVoicing triad;
+    triad.bassCount = 0;
+    triad.count = 0;
+    // The key's tonic chord: a triad, or for blues keys the 7th chord (C7, Cm7),
+    // so all four kinds sound different.
+    const uint8_t third = keyIsMinor(key) ? 3 : 4;
+    const uint8_t iv[4] = {0, third, 7, 10};
+    const uint8_t tones = keyIsBlues(key) ? 4 : 3;
+    for (uint8_t i = 0; i < tones; i++)
+        if (note + iv[i] <= 127)
+            triad.notes[triad.count++] = (uint8_t)(note + iv[i]);
+    chordFxArpStart(&chordFx, &triad, CHORD_ARP_UP, 1, KEY_CONFIRM_STEP_MS, 1, vel, 1, millis(),
+                    chordMidiOn, chordMidiOff, nullptr);
+}
+
+//**************************************************************
+// Looper button (PINKY KEY = LOP).
+//
+// One button, looper-pedal style, sent as CC LOOP_CC to the synth, which runs
+// the looper (RaspiSynth vitalsynth, loop_cc). The EWI turns the button's
+// timing into discrete commands so a lost wireless packet can only lose an
+// action, never turn into a different one (a lost "release" would otherwise
+// read as a hold, and a hold clears the loop):
+//   press                       TAP     record / close / overdub / end overdub
+//   second press within 400 ms  DOUBLE  stop
+//   held 0.6 s                  HOLD    undo the newest layer (each hold one
+//                                       more; then clear); clear when stopped
+//   Special touched while held  CANCEL  take the press back (it was the old
+//                                       Pinky + Special arming order)
+// TAP acts at once - on the press itself, because record and overdub timing is
+// musical - and DOUBLE, HOLD and CANCEL, arriving later, take it back first.
+// Except when the loop is STOPPED: there a tap only starts playback, and a
+// hold clears, so the press waits - a release before 0.6 s is the TAP (play),
+// otherwise it is the HOLD, and the loop never starts on the way to a clear.
+//
+// Pinky held, then a pitch-bend plate: loop volume, up / down LOOP_VOL_STEP
+// per touch (CC LOOP_VOL_CC, absolute). That press is then no loop action at
+// all - its TAP is taken back, no HOLD follows.
+#define LOOP_CC 85
+#define LOOP_VOL_CC 84
+#define LOOP_CMD_TAP 1
+#define LOOP_CMD_DOUBLE 2
+#define LOOP_CMD_HOLD 3
+#define LOOP_CMD_CANCEL 4
+#define LOOP_DOUBLE_MS 400
+#define LOOP_HOLD_MS 600
+#define LOOP_LOCKOUT_MS 25 // touch chatter guard: ignore changes this soon after an edge
+
+
+// Every looper command goes to the synth and to the EWI's copy of its state.
+static void loopSend(uint8_t cmd, unsigned long now) {
+    midiSendControlChange(LOOP_CC, cmd);
+    loopMirrorCommand(&loopMirror, cmd, (uint32_t)now);
+}
+
+static bool loopPressIsTap = false;    // the current press sent TAP and may still become HOLD
+static unsigned long loopTapMs = 0;    // when that TAP was sent (0 = none recent)
+static bool loopButtonDown = false;    // the looper's view of the pinky (after the chord shift)
+static unsigned long loopPressMs = 0;  // when the current press began
+static bool loopPressDeferred = false; // STOPPED: the press decides TAP / HOLD on release / at 0.6 s
+static bool loopPressUsed = false;     // the press became a volume gesture: no loop action
+
+static void loopButtonService(unsigned long now) {
+    static unsigned long edgeMs = 0;
+    static bool holdSent = false;
+    static bool wasLoop = false;
+
+    if (pinkySetting != LOOP) {
+        wasLoop = false;
+        loopButtonDown = false;
+        return;
+    }
+    if (!wasLoop) {
+        // Just switched into LOOP mode: adopt the key's state without an edge.
+        wasLoop = true;
+        loopButtonDown = pinkyKey;
+        loopPressIsTap = false;
+        loopPressDeferred = false;
+        loopPressUsed = true; // a press already down is not a loop action
+        loopTapMs = 0;
+        return;
+    }
+    const bool raw = pinkyKey;
+    // Act on the edge itself (no debounce delay - loop timing is musical),
+    // then ignore chatter for a moment.
+    if (raw != loopButtonDown && (now - edgeMs) >= LOOP_LOCKOUT_MS) {
+        loopButtonDown = raw;
+        edgeMs = now;
+        if (loopButtonDown) {
+            loopPressMs = now;
+            holdSent = false;
+            loopPressUsed = false;
+            loopPressDeferred = false;
+            if ((mainState == NOTE_OFF) && specialKey) {
+                // Special first, then pinky: arm the poly mode, no loop action.
+                loopArmRequest = true;
+                loopPressIsTap = false;
+                loopTapMs = 0;
+            } else if (loopTapMs && (now - loopTapMs) <= LOOP_DOUBLE_MS) {
+                loopSend(LOOP_CMD_DOUBLE, now);
+                loopPressIsTap = false;
+                loopTapMs = 0;
+            } else if (loopMirror.state == LOOPM_STOPPED) {
+                loopPressDeferred = true; // play on release, or clear at 0.6 s
+                loopPressIsTap = false;
+            } else {
+                loopSend(LOOP_CMD_TAP, now);
+                loopPressIsTap = true;
+                loopTapMs = now;
+            }
+        } else if (loopPressDeferred) {
+            // Released before the hold: it was a tap - play.
+            loopPressDeferred = false;
+            if (!holdSent && !loopPressUsed) {
+                loopSend(LOOP_CMD_TAP, now);
+                loopPressIsTap = false; // the press is over: no HOLD can follow
+                loopTapMs = now;        // but a quick second press is a double-tap
+            }
+        }
+    }
+    if (loopButtonDown && (loopPressIsTap || loopPressDeferred) && !holdSent && !loopPressUsed &&
+        (now - loopPressMs) >= LOOP_HOLD_MS) {
+        loopSend(LOOP_CMD_HOLD, now);
+        holdSent = true;
+        loopPressIsTap = false;
+        loopPressDeferred = false;
+        loopTapMs = 0;
+    }
+}
+
+// Special touched while the looper pinky is held: that press was the start of
+// the Pinky + Special arming gesture, not a loop action.
+static void loopButtonArmGesture(unsigned long now) {
+    if (loopPressIsTap)
+        loopSend(LOOP_CMD_CANCEL, now);
+    loopPressIsTap = false;
+    loopPressDeferred = false;
+    loopTapMs = 0;
+}
+
+// Pinky (as looper button) held, then a plate: loop volume. Not while chords
+// are armed with CHANGE PLATES - the pinky is a chord key then.
+static bool loopVolumeGesture(unsigned long __unused now) {
+    return pinkySetting == LOOP && loopButtonDown;
+}
+
+static void loopVolumeNudge(int8_t dir, unsigned long now) {
+    if (!loopPressUsed) {
+        // This press is the volume gesture, not a loop action: take back its
+        // TAP, and no HOLD or deferred TAP will follow.
+        loopPressUsed = true;
+        if (loopPressIsTap && loopTapMs && (long)(loopTapMs - loopPressMs) >= 0)
+            loopSend(LOOP_CMD_CANCEL, now);
+        loopPressIsTap = false;
+        loopPressDeferred = false;
+        loopTapMs = 0;
+    }
+    midiSendControlChange(LOOP_VOL_CC, loopMirrorVolume(&loopMirror, dir));
+}
+
+// The looper light, on the P (portamento) LED while a loop exists or is being
+// recorded: bright while recording, bright with a dark blink at the top of
+// each pass while overdubbing, dim with a bright blink at the top while
+// playing, a short dim blink each second when stopped, a flicker on undo. The
+// LED shows portamento again once the loop is cleared.
+static void loopLightService(unsigned long now) {
+    int16_t level = -1;
+    if (pinkySetting == LOOP) {
+        loopMirrorService(&loopMirror, (uint32_t)now);
+        switch (loopMirrorLight(&loopMirror, (uint32_t)now)) {
+        case 0:
+            level = 0;
+            break;
+        case 1:
+            level = LOOP_LED_DIM;
+            break;
+        case 2:
+            level = LOOP_LED_BRIGHT;
+            break;
+        default:
+            break;
+        }
+    }
+    if (level == loopLightLevel)
+        return;
+    loopLightLevel = level;
+    if (level >= 0)
+        analogWrite(pLedPin, level);
+    else
+        updateSensorLEDs(); // hand the LED back to portamento
 }
 
 //**************************************************************
@@ -1957,6 +2692,61 @@ void pitch_bend() {
     vibThrLo = vibZero + vibSquelch;
     vibThrBite = vibZeroBite - vibSquelchBite;
     vibThrBiteLo = vibZeroBite + vibSquelchBite;
+    // LOOPER VOLUME: pinky (looper button) held, then a plate - each firm
+    // touch is a volume step, up or down. A plate used for that does nothing
+    // else (no bend, no chord) until it is let go.
+    {
+        static bool volUp = false, volDn = false, wasGesture = false;
+        const unsigned long now = millis();
+        const int firm = (pitchbThrVal + pitchbMaxVal) / 2;
+        const bool gesture = loopVolumeGesture(now);
+        if (gesture && !wasGesture) {
+            // A plate already touched before the pinky is not a volume step.
+            volUp = pbUp > pitchbThrVal;
+            volDn = pbDn > pitchbThrVal;
+        }
+        wasGesture = gesture;
+        if (gesture) {
+            if (!volUp && pbUp > firm) {
+                volUp = true;
+                loopVolumeNudge(1, now);
+            }
+            if (!volDn && pbDn > firm) {
+                volDn = true;
+                loopVolumeNudge(-1, now);
+            }
+        }
+        if (pbUp < pitchbThrVal)
+            volUp = false;
+        if (pbDn < pitchbThrVal)
+            volDn = false;
+        if (gesture || volUp || volDn) {
+            pbUp = 0;
+            pbDn = 0;
+        }
+    }
+    // CHANGE PLATES: with chords armed the plates pick the chord (up 7, down
+    // m7, both dim7) and bend nothing. A firm touch sets a plate, letting go
+    // below the touch threshold clears it, so a brush does not flicker it.
+    if (chordPlatesActive()) {
+        const int firm = (pitchbThrVal + pitchbMaxVal) / 2;
+        byte bits = chordPlateBits;
+        if (pbDn > firm)
+            bits |= 1;
+        else if (pbDn < pitchbThrVal)
+            bits &= (byte)~1;
+        if (pbUp > firm)
+            bits |= 2;
+        else if (pbUp < pitchbThrVal)
+            bits &= (byte)~2;
+        if (bits != 3)
+            chordPlateFirst = bits; // while both are held, the one that came first
+        chordPlateBits = bits;
+        pbUp = 0;
+        pbDn = 0;
+    } else {
+        chordPlateBits = 0;
+    }
     int pbPos = map(constrain(pbUp, pitchbThrVal, pitchbMaxVal), pitchbThrVal, pitchbMaxVal, 0, calculatedPBdepth);
     int pbNeg = map(constrain(pbDn, pitchbThrVal, pitchbMaxVal), pitchbThrVal, pitchbMaxVal, 0, calculatedPBdepth);
     int pbSum = 8193 + pbPos - pbNeg;
@@ -2600,7 +3390,6 @@ void readSwitches() {
                          // 3: Touched roller pair, release memory, bonus octave on top, 4 in menu
 #endif
         lastOctaveR = octaveR;
-        chordSlotRead = octaveR; // chord mode reads the roller as a quality slot, not an octave
 
         break;
     case 1:
@@ -2661,6 +3450,7 @@ void readSwitches() {
     K7 = RHp3;
 #endif
     pinkyKey = LHs || ((lpinky3 == MOD) && LHp3);
+    pinkyKey = chordPinkyFilter(pinkyKey, millis()); // the chord shift hides the pinky from its usual job
 
     int qTransp = ((pinkyKey && (pinkySetting < 25)) ? pinkySetting - 12 : 0) + ((LHp3 && lpinky3) ? lpinky3 - 13 : 0);
 
@@ -2715,13 +3505,6 @@ void readSwitches() {
 
     int fingeredNoteRead = fingeredNoteUntransposed + (octave - 3) * 12 + transpose - 12 + qTransp + harmonicResult[harmSelect][harmonics] + brHarmonicResult[brHarmSelect][brHarmonics]; //lip sensor and breath harmonics
 
-    // Chord mode takes only the root pitch class from the fingering, and the
-    // roller must not affect it. EVI-style fingerings move the roller in whole
-    // octaves, so the pitch class is already roller-invariant; TPT and HRN map
-    // the roller through a harmonic series whose steps are NOT multiples of 12,
-    // which would otherwise let the roller change the root as well as the
-    // quality. Subtract whatever the roller actually contributed.
-    chordRootRead = fingeredNoteRead - ((4 == fingering) ? (6 - octaveR) * 12 : octaveR * 12);
 
     if (pinkyKey)
         pitchlatch = fingeredNoteUntransposed; //use pitchlatch to make settings based on note fingered
@@ -2789,6 +3572,7 @@ void readSwitches() {
     pinkyKey = (touchRead(halfPitchBendKeyPin) > touch_Thr); // SENSOR PIN 1  - PCB PIN "S1"
 
 #endif
+    pinkyKey = chordPinkyFilter(pinkyKey, millis()); // the chord shift hides the pinky from its usual job
 
     octaveR = 0;
     oneroll = (rollerMode < 2);
@@ -2821,14 +3605,12 @@ void readSwitches() {
     // 3: Touched roller pair, release memory, bonus octave on top, 4 in menu
 
     lastOctaveR = octaveR;
-    chordSlotRead = octaveR; // chord mode reads the roller as a quality slot, not an octave
 
     int qTransp = (pinkyKey && (pinkySetting < 25)) ? pinkySetting - 12 : 0;
 
     // trumpetHarmonic and rollerHarmonic are [2][7], but octaveR reaches 7 in
-    // rollerMode 3. Clamp once here so the lookup stays in bounds and so chord
-    // mode can subtract exactly what was added.
-    byte chordRollerIdx = (octaveR > 6) ? 6 : octaveR;
+    // rollerMode 3. Clamp so the lookup stays in bounds.
+    byte rollerIdx = (octaveR > 6) ? 6 : octaveR;
 
     // Calculate midi note number from pressed keys
     if (0 == fingering) {                                               //EVI fingering
@@ -2846,13 +3628,13 @@ void readSwitches() {
         fingeredNoteUntransposed = startNote - 2 * K1 - K2 - 3 * K3     //"Trumpet valves"
                                    - 2                                  //Trumpet in B flat
                                    + 2 * K5 + K6 + trill3_interval * K7 //Trill keys. 3rd trill key interval controlled by setting
-                                   + 24 + trumpetHarmonic[K4][chordRollerIdx]; // roller harmonics
+                                   + 24 + trumpetHarmonic[K4][rollerIdx]; // roller harmonics
     } else if (3 == fingering) {                                        //HRN fingering
         fingeredNoteUntransposed = startNote - 2 * K1 - K2 - 3 * K3     //"Trumpet valves"
                                    + 5 * K4                             //Switch to Bb horn
                                    + 5                                  //Horn in F
                                    + 2 * K5 + K6 + trill3_interval * K7 //Trill keys. 3rd trill key interval controlled by setting
-                                   + 12 + rollerHarmonic[K4][chordRollerIdx];  // roller harmonics
+                                   + 12 + rollerHarmonic[K4][rollerIdx];  // roller harmonics
     }
 
     if (K3 && K7) {
@@ -2864,49 +3646,39 @@ void readSwitches() {
 
     int fingeredNoteRead = fingeredNoteUntransposed + (octave - 3) * 12 + transpose - 12 + qTransp + harmonicResult[harmSelect][harmonics] + brHarmonicResult[brHarmSelect][brHarmonics]; //lip sensor harmonics
 
-    // Chord mode takes only the root pitch class from the fingering, and the
-    // roller must not affect it. EVI-style fingerings move the roller in whole
-    // octaves, so the pitch class is already roller-invariant; TPT and HRN map
-    // the roller through a harmonic series whose steps are NOT multiples of 12,
-    // which would otherwise let the roller change the root as well as the
-    // quality. Subtract whatever the roller actually contributed.
-    int chordRollerOffset;
-    if (2 == fingering)
-        chordRollerOffset = trumpetHarmonic[K4][chordRollerIdx];
-    else if (3 == fingering)
-        chordRollerOffset = rollerHarmonic[K4][chordRollerIdx];
-    else if (1 == fingering)
-        chordRollerOffset = (6 - octaveR) * 12;
-    else
-        chordRollerOffset = octaveR * 12;
-    chordRootRead = fingeredNoteRead - chordRollerOffset;
+    // CHORD SETUP - TRILL KEYS QUAL: while CHORD FROM KEY is armed the trill
+    // keys pick the chord quality instead of moving the pitch, so the rollers
+    // stay octave rollers. The valves and fifth key reach all twelve roots.
+    chordTrillBitsRead = (byte)((K5 ? 1 : 0) | (K6 ? 2 : 0) | (K7 ? 4 : 0));
+    if (chordTrillsActive()) {
+        int trill = 2 * K5 + K6 + trill3_interval * K7;
+        if (K3 && K7)
+            trill += (4 == trill3_interval) ? 2 : 4;
+        fingeredNoteRead -= trill;
+    }
 
-    pcCombo1 = (K1 && K5 && !K2 && !K3);
-    pcCombo2 = (K2 && K6 && !K1 && !K3);
+
+    // Not while the trill keys are choosing chords: valve 1 + trill 1 is a
+    // minor chord there, never a patch change.
+    pcCombo1 = (K1 && K5 && !K2 && !K3) && !chordTrillsActive();
+    pcCombo2 = (K2 && K6 && !K1 && !K3) && !chordTrillsActive();
 
     if (pinkyKey)
         pitchlatch = fingeredNoteUntransposed; //use pitchlatch to make settings based on note fingered
 
 #endif
 
-    if (fingeredNoteRead != lastFingering) { //
-        // reset the debouncing timer
+    if (fingeredNoteRead != lastFingering || chordTrillBitsRead != lastTrillBitsRead) {
+        // reset the debouncing timer (a trill key choosing a chord quality no
+        // longer moves the note, so it is watched on its own)
         lastDeglitchTime = millis();
     }
     if ((millis() - lastDeglitchTime) > deglitch) {
         // whatever the reading is at, it's been there for longer
         // than the debounce delay, so take it as the actual current state
         fingeredNote = fingeredNoteRead;
-        // The roller pads have no hysteresis, so the chord slot needs the same
-        // debouncing the note number gets. A roller move shifts fingeredNoteRead
-        // by a whole octave, so the timer above already covers both.
-        // Slot 0 means no roller is touched. Spec section 9: a roller change
-        // during release is ignored, so hold the last real slot rather than
-        // collapsing the held chord to dim7 (which rollerMode 0, having no
-        // release memory of its own, would otherwise do on every lift).
-        if (chordSlotRead)
-            chordSlot = chordSlotRead;
-        chordRootPc = (byte)(((chordRootRead % 12) + 12) % 12);
+        chordTrillBits = chordTrillBitsRead;
     }
     lastFingering = fingeredNoteRead;
+    lastTrillBitsRead = chordTrillBitsRead;
 }

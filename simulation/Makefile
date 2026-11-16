@@ -42,6 +42,11 @@ TARGET=nuevisim
 
 CXXFILES=		../NuEVI/menu.cpp \
 				../NuEVI/chordvoicer.cpp \
+				../NuEVI/keytracker.cpp \
+				../NuEVI/harmonizer.cpp \
+				../NuEVI/chordname.cpp \
+				../NuEVI/loopmirror.cpp \
+				../NuEVI/chordfx.cpp \
 				../NuEVI/adjustmenu.cpp \
 				../NuEVI/midi.cpp \
 				../NuEVI/settings.cpp \

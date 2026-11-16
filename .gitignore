@@ -8,4 +8,8 @@ simulation/nuevisim
 *.hex
 NuEVI/.gitignore
 tools/chordtest
+tools/keytest
+tools/fxtest
+tools/harmtest
+tools/looptest
 __pycache__/

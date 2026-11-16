@@ -1,171 +1,332 @@
 CHORD MODE
 
-Chord Mode turns the instrument into a comping instrument. The octave rollers
-stop selecting octaves and instead select chord quality; your fingering supplies
-the chord root. Every note you blow produces a voiced jazz chord rather than a
-single pitch, voice led against the chord before it.
-
-Because the register comes from the voicing algorithm rather than from your
-fingering, only the pitch class of the fingered note matters. Fingering a C
-anywhere on the horn gives a chord rooted on C.
-
-This is a comping mode, not a lead mode. The voicings deliberately stay low and
-narrow so they sit under whoever is soloing.
+Chord Mode turns the instrument into a comping instrument: every note you blow
+plays a chord. You decide two things - what your note is (the chord's ROOT, or
+the MELODY on top) and the KEY - and the instrument picks the right chord for
+every note. When you want a chord the key does not have, touch a pitch-bend
+plate. The octave rollers stay octave rollers throughout.
 
 
 TURNING IT ON
 
-Select CHD in POLY PLAY - POLY MODE, then arm it the same way as the other poly
-modes: hold the Pinky Key (NuEVI) or MOD key (NuRAD) and touch the Special Key.
-Touch Pinky + Special Key again to turn it off.
+Select CHD in POLY PLAY - POLY MODE. Arm it the way every poly mode is armed:
+hold the Pinky Key and touch the Special Key (with PINKY KEY set to LOP, the
+looper: touch Special first, then the pinky). Do the same again to disarm and
+play single notes.
 
-While Chord Mode is armed the octave rollers no longer change octave. Disarming
-it returns the rollers to normal octave duty immediately.
-
-
-SIMPLE CHORD MODE (CHS)
-
-Select CHS instead of CHD for plain chords. Arming, rollers and roller slots
-are exactly the same, but every chord is just the four chord tones - root, 3rd,
-5th, 7th - in close position (all within one octave). No extensions, no
-rootless voicings, no randomness.
-
-The first chord after power-on is in root position, root between C3 and B3.
-After that each chord takes whichever inversion of those four notes moves the
-voices the least from the chord before - a ii-V-I moves about three semitones
-in total per change. Every chord stays between Bb2 and C5, so the voicing can
-never wander off. CHORD BASS, CHORD LIL, CHORD TEMP and CHORD TOP have no
-effect in CHS.
-
-  dim7  R b3 b5 bb7     m7b5  R b3 b5 b7     min7  R b3 5 b7
-  dom7  R 3 5 b7        maj7  R 3 5 7        sus7  R 4 5 b7
+When you arm it the display shows the key, big, for 10 seconds - shown as you
+finger it when TRANSPOSE is set, with the sounding key in brackets. While
+armed it then shows every chord you play (see SHOW).
 
 
-VOICE LEADING ACROSS BREATHS
+CHORD SETUP
 
-Both CHD and CHS lead each chord from the previous one even when you tongue
-or take a breath between them, not only when you change fingering while
-blowing. The instrument remembers the last chord it played until you power
-off. For the strictly smoothest choice every time in CHD, set CHORD TEMP to 0.
+POLY PLAY - CHORD SETUP (right under POLY MODE), in the order you decide
+things:
+
+  PLAY     ROOT / MEL               your note is the chord's root, or its melody
+  KEY      AUTO / ARP / C ... Bm,   how the key is decided, or the key itself
+           C BLUES ... Bm BLUES
+  SOUND    TRI / 7TH / JAZZ / BARB  triads, sevenths, jazz voicings, barbershop
+  CHANGE   PLATE / TRILL / OFF      what changes a chord's type while you play
+  BASS     WITH / SOLO              is someone else playing the root?
+  INVERSION SMTH / ROOT             ROOT + TRI/7TH: smooth, or your note at the bottom
+  STRUM    OFF, 5 to 60 ms          roll each new chord, lowest note first
+  ARP      OFF / UP / DN / UPDN / RND   arpeggiate instead of holding
+  SHOW     NAME / ROMAN / BOTH / OFF    the chord display
+  MORE     arpeggio timing, jazz fine-tuning
+
+Starting points:
+
+  Comping a tune you know        PLAY ROOT, KEY its key, SOUND 7TH or JAZZ
+  Jamming, key unknown           PLAY ROOT, KEY AUTO, SOUND TRI
+  A blues                        PLAY ROOT, KEY C BLUES (etc.), SOUND 7TH
+  Playing the tune with harmony  PLAY MEL, KEY its key, SOUND 7TH
+  A quartet on your own          SOUND BARB, either PLAY
+
+
+PLAY
+
+ROOT - you play the changes. Your note is the chord's root, in its own
+register: roll up an octave and the chord goes up an octave. The key decides
+the chord type (in C: C Dm Em F G7 Am Bdim), and CHANGE overrides it.
+
+MEL - you play the tune. Your note is the melody, the top of the chord, and the
+instrument picks a chord from the key to go under it, the way a pianist
+harmonizes a melody:
+  - it keeps the chord while your melody fits it (harmony moves slower than a
+    tune; a new chord on every note is what sounds wrong)
+  - when the melody leaves the chord, it moves to the key's chord that
+    contains the new note and follows best from where it was (V to I, ii to V,
+    IV to V ...), preferring I, IV and V
+  - after a rest of 0.7 s or more it goes home to I if the note allows
+  - a note outside the key gets the dominant that leads somewhere: F# in C
+    gives D7, G# gives E7, Bb gives C7
+  - PASSING NOTES keep the chord: a note of the scale a step from the last
+    one (which was in the chord) does not change it - C D E over C stays C,
+    and only your note moves; the other voices hold. One passing note per
+    chord; the next one changes it. Notes that clash a half step above a
+    chord tone (F over C, C over G7) always change the chord at once.
+  - a passing note you HOLD (0.35 s) was not passing after all: the chord
+    changes under it, the way a quartet "swipes" under a held melody note
+"Here Comes the Bride" in C (G C C C | G D B C) comes out C C C C | C G7 G7 C.
+It cannot look ahead, so a long note can get its chord a moment late.
+
+Played legato, voices the next chord shares with this one keep sounding -
+only the voices that move are played again - and your melody note goes out
+first and louder than the harmony (about 60% velocity; the RaspiSynth turns
+that into level while chord mode is armed, chord_balance), so the tune
+stands out of the chord.
+With CHANGE = PLATE the plates and pinky work in MEL too, as a hint: they ask
+for a chord TYPE under your note and the harmonizer picks the chord of that
+type that fits it best (see CHANGE). With TRILL the trill keys just trill.
+
+
+KEY
+
+AUTO - the instrument works out the key from the melody you play while Chord
+Mode is disarmed, and follows you when the tune changes key. Arm it to comp
+and the key stays put: the chords you play never move it.
+
+ARP - only key declarations (below) change the key.
+
+C ... B, Cm ... Bm - a fixed key. Nothing you play changes it.
+
+C BLUES ... B BLUES, Cm BLUES ... Bm BLUES - the blues, fixed. The blues is not
+a major or minor key: I, IV and V are all dominant sevenths and the melody
+bends the 3rd, 5th and 7th. Every root gets a chord idiomatic to the blues:
+
+  C blues        C7  Db7  Dm7  Eb7  Em7  F7  F#dim7  G7  Ab7  A7  Bb7  Bdim7
+  C minor blues  Cm7 Db7 Dm7b5 Ebmaj7 Edim7 Fm7 F#dim7 G7 Ab7 Am7b5 Bb7 Bdim7
+
+(the 12-bar form, the I-VI-ii-V turnaround, IV-#IVdim-I, tritone subs). Blues
+keys use these sevenths with every SOUND. They are never detected - a blues
+line is exactly the notes of the major key a minor third up - so choose them.
+
+With AUTO and ARP the menu shows what is in use now next to the word.
+
+Setting the key from the instrument. Touch Special with no other keys, finger
+the tonic and blow: that key is set (fixed, and saved), the display shows it,
+and you hear its tonic chord played upwards one note at a time. Blow the same
+note again, still on Special, to step through the four kinds of key on that
+tonic:
+
+  1st blow   C            C major triad
+  2nd        Cm           C minor triad
+  3rd        C BLUES      C7
+  4th        Cm BLUES     Cm7
+  5th        back to C
+
+A different note starts again at major. Chord Mode stays armed or disarmed as
+it was: in Chord Mode, touching Special alone turns poly playing off when you
+RELEASE it, and not at all if you used the touch to set the key. To go back to
+AUTO, pick AUTO in the KEY menu.
+
+Declaring a key (AUTO and ARP). Start a phrase with a quick arpeggio and the
+key is set at once:
+  - start it from a rest (a quarter of a second of silence or more)
+  - three or four notes, all going up or all going down, starting on the root
+  - no more than 0.4 s between notes; tonguing each note is surest (a passing
+    fingering of a few milliseconds while slurring is ignored)
+  - the notes spell a major or minor triad, maj7, dom7 or min7 chord
+C-E-G gives C major, D-F-A D minor. The key is set on the third note. It works
+armed or not (armed, each note still sounds its chord), except with PLAY MEL
+armed, where your notes are the tune. The same notes in the middle of a phrase,
+or played slowly, are ignored.
+
+How AUTO listens: every note is counted, longer notes counting for more, older
+notes fading over about ten seconds, and the tally is compared with the 24
+major and minor keys (the Krumhansl-Schmuckler method with Temperley's
+profiles). A new key must clearly win on two notes in a row before it takes
+over, so a passing chromatic note does not flip it. Relative keys (C major and
+A minor) are the classic weak spot; they only disagree about E and G here.
+
+
+SOUND
+
+TRI - close triads, V still a dominant 7th: C Dm Em F G7 Am Bdim.
+
+7TH - close seventh chords: Cmaj7 Dm7 Em7 Fmaj7 G7 Am7 Bm7b5.
+
+JAZZ - jazz voicings with natural extensions (9, 11, 13), drop 2 and drop 3
+spreads and, with BASS WITH, rootless voicings in the Bill Evans tradition,
+voice-led for a smooth top line. Placed in the comping register, moved up an
+octave for each octave you finger above F4.
+
+BARB - a barbershop quartet. Four voices, the root in the bass, the others
+ringing in close harmony; the key's chords are triads with V7 (barbershop
+never sings a major 7th), and CHANGE gives the dominant sevenths barbershop
+loves.
+  PLAY ROOT: your note is the bass; bari, lead and tenor above it.
+             C7 on C3 is C3 G3 Bb3 E4.
+  PLAY MEL:  your note is the LEAD, second from the top, as in a real quartet:
+             the tenor sings a chord tone above it, the bari one below, the
+             bass the root. C7 under E4 is C3 Bb3 E4 G4. From chord to chord
+             the tenor and bari move to the nearest notes (held notes stay
+             held), and the bass keeps its octave while the root stays and
+             takes the nearest octave when it changes - E G C G E over C is
+             one held bass C3 with the voices moving a step at a time.
+
+With PLAY MEL, TRI is your note and two chord tones beneath, 7TH is four-way
+close block chords (major chords as 6ths unless the melody is the 7th), JAZZ is
+drop 2, the big-band saxophone sound.
+
+TRI and 7TH lead each chord from the one before: the inversion that moves the
+voices least, so the lowest note stays within a fifth below to a third above
+your note - unless INVERSION is ROOT.
+
+
+CHANGE
+
+The key gives the right chord most of the time. For the rest - the secondary
+dominants and ii-Vs that standards are full of - CHANGE lets you choose the
+type while you play, without the rollers or your fingering.
+
+PLATE - the pitch-bend plates and the PINKY KEY. While Chord Mode is armed
+they choose the chord; the plates bend nothing and the pinky does nothing else
+(not the looper, not a quick transpose - that comes back when you disarm):
+
+                  alone            + pinky
+  no plate        the key's chord  major 7   (Dbmaj7 - a major the key lacks)
+  up plate        dominant 7       m7b5      (Dm7b5, the ii of a minor ii-V)
+  down plate      minor 7          dim7      (passing diminished chords)
+
+  G7 in Eb: up.  Bbm7 Eb7: down, then up.  Dm7b5 G7 Cm: pinky + up, up, -.
+
+Both plates at once mean nothing: the plate you touched first counts.
+
+In PLAY MEL your note is the melody, not a root, so the same controls ask for
+a chord TYPE that contains your note, and the harmonizer chooses which:
+
+  up            a dominant 7 that leads somewhere: C on top in C gives D7
+                (V7/V), B gives G7, G# gives E7 (V7/vi)
+  down          a minor 7: E after C gives Am7, Ab gives the borrowed Fm7
+  pinky         a major 7: Ab gives Abmaj7 (bVI), Bb gives Bbmaj7 (bVII)
+  pinky + up    m7b5: F gives Bm7b5, C gives Dm7b5 (minor ii-V to Cm)
+  pinky + down  dim7: G# gives Bdim7, F# after F gives F#dim7
+
+Held through several notes, the chord stays while it holds them. Touch a plate
+under a held note and the harmony changes under it; letting go leaves it.
+
+A firm touch sets a plate; it stays set until you let go. Touch it with the
+valves, or while blowing - the chord changes in place on the same root (adding
+or lifting the pinky does too). A pinky still held from arming counts once you
+have let go of it. With SOUND TRI and BARB, major 7 is a plain major chord;
+with TRI, minor 7, m7b5 and dim7 become the minor and diminished triads.
+
+"There Will Never Be Another You" in Eb needs a plate only on G7 (up), Bbm7
+(down), Eb7 (up) and F7 (up); everything else is the key's chord. "Four" in Eb:
+Ebm7 (down), Ab7 (up), Abm7 (down).
+
+TRILL - the trill keys, which then stop changing the pitch (the valves and the
+fifth key reach all twelve roots):
+
+  trill 1   minor 7     trill 1+2   m7b5
+  trill 2   dominant 7  trill 2+3   7sus4
+  trill 3   major 7     trill 1+3   dim7 (all three: dim7)
+
+The trill-key patch combinations are off while the trill keys choose chords.
+
+OFF - always the key's chord.
+
+Disarm Chord Mode and the plates bend and the trill keys trill again.
+
+
+BASS
+
+WITH - someone else (a bassist, or your looper) has the root: no bass note, and
+JAZZ goes rootless. SOLO - the root is added underneath. BARB always sings its
+own bass.
+
+
+INVERSION (PLAY ROOT, SOUND TRI or 7TH)
+
+SMTH - each chord takes the inversion that moves the voices least.
+ROOT - your note is always the bottom, the rest stacked close above it, like a
+guitarist's barre chords: C-E-G, F-A-C, G-B-D-F.
+
+
+STRUM, ARP
+
+STRUM rolls each new chord upwards, 5 to 60 ms between notes. Stop blowing
+mid-strum and the notes not yet played are simply dropped.
+
+ARP plays the chord as an arpeggio instead of holding it: UP, DN, UPDN or RND,
+with ARP NOTE (8, 8T, 16, 16T), ARP TEMPO and ARP OCT (1-3) on the MORE page.
+A new breath restarts the pattern; changing chords while blowing keeps the
+pattern and the beat. Each note's velocity follows your breath.
+
+
+SHOW
+
+While Chord Mode is armed the display shows each chord as you play it, with the
+key on the top line:
+
+  NAME    the chord's name, as fingered when transposed: A7
+  ROMAN   its roman numeral in the key: V7/ii
+  BOTH    both (the default)
+  OFF     only the key, when you arm
+
+Numerals are jazz style: counted on the major scale of the tonic in every key,
+upper case for major and dominant chords, lower case for minor ones (ii7, iii7,
+vii7b5 - 7b5 is half-diminished, o7 diminished), b and # for chords outside the
+key (bVImaj7, bVII7, #ivo7). A dominant 7th that is not the key's own V7 is
+named for the chord it leads to: in C, A7 is V7/ii, E7 is V7/vi. The display
+goes dark 10 seconds after the last new chord. Any button clears it; MENU opens
+the menu.
+
+The display is sent a little at a time between everything else the instrument
+does, so it never holds up your playing.
+
+
+MORE
+
+ARP NOTE, ARP TEMPO, ARP OCT - the arpeggiator's note value, tempo and range.
+
+JAZZ TOP (0 to 5) - drops the JAZZ top voice band, in semitones. 0 puts the top
+voice between Bb3 and B4. If the soloist is playing low, raise this to move the
+comp down out of their way.
+
+JAZZ LIL (-12 to +6) - shifts the low interval limits that stop close
+intervals turning to mud low down. Negative allows lower, closer voicings; tune
+it once by ear against your patch.
+
+JAZZ TEMP (0 to 60, tenths) - how much JAZZ varies the voicing between repeats
+of the same chord. 0 is completely predictable.
+
+
+WHICH CHORD ON WHICH NOTE
+
+  major key   TRI/BARB: I      ii    iii    IV      V7  vi    vii dim
+              7TH/JAZZ: Imaj7  ii7   iii7   IVmaj7  V7  vi7   vii m7b5
+  minor key   TRI/BARB: i      ii dim  III     iv   V7  VI      VII
+              7TH/JAZZ: i7     ii m7b5 IIImaj7 iv7  V7  VImaj7  VII7
+
+Minor keys use the natural minor scale with the major V7. Notes outside the
+key get the chord they most often carry: in C, Bb gives Bb (Bb7), Ab gives Ab
+(Abmaj7), Eb gives Eb (Ebmaj7), Db gives Db (Db7, the tritone substitute) and
+F# gives F#dim (F#m7b5). Anything else is a plate away.
 
 
 TELLING THE SYNTH
 
-Arming and disarming Chord Mode (CHD or CHS) sends CC86 = 127 / CC86 = 0, and
-CC86 = 127 is repeated every 2 seconds while armed and not playing. Most synths
-ignore it (CC86 is undefined in the MIDI spec). The RaspiSynth uses it to
-switch the current patch to polyphonic and turn chords down to single-note
-level while Chord Mode is armed, and back to the patch's own mono settings when
-it is disarmed. For any other synth, use a polyphonic patch: a mono patch plays
-only one note of each chord.
-
-
-THE ROLLERS
-
-Each roller slot is one chord quality:
-
-  Roller 1  dim7
-  Roller 2  m7b5
-  Roller 3  min7
-  Roller 4  dom7
-  Roller 5  maj7
-  Roller 6  sus7
-
-The NuRAD has six roller pads, so slot 6 is a pad of its own. The NuEVI has
-five, and slot 6 is the R5 + R3 combination - touch both together.
-
-The order is chosen so that neighbouring slots are neighbours in real
-progressions, not in abstract theory. A major ii-V-I is simply rollers 3, 4, 5
-in sequence. The axis also runs dark to bright, so roller position has an
-intuitive meaning rather than being an arbitrary lookup.
-
-Rest your thumb on the min7/dom7 boundary - that is where most of the playing is.
-
-A minor ii-V is awkward: m7b5 (2) to dom7 (4) to min7 (3) is a two step jump and
-then a reversal. This is unavoidable, because minor ii-V wants m7b5 next to dom7
-while major ii-V wants min7 next to dom7, and min7 sits between them on any
-brightness axis. Major ii-V is far more common, so it wins.
-
-Lifting your thumb off the rollers entirely does not change the chord. The last
-quality you selected is held, in every roller mode.
-
-Changing quality while a note is still sounding does not retrigger the chord.
-Only the voices that actually move are re-struck; everything else keeps its
-envelope. Fingering a new root does retrigger the whole chord.
-
-
-POLY PLAY - CHORD BASS
-
-WITH - somebody else is playing bass. The root is dropped entirely and you play
-rootless four note upper structures in the Bill Evans tradition, kept above C3 so
-they stay out of the bass player's register. This is the default.
-
-SOLO - you cover root duty yourself. A root is added in the C2 to B2 window with
-the same upper structures above it, exactly the way a pianist plays it with the
-left hand. Three note reduced upper forms also become available in this mode, so
-the chord stays at four or five notes rather than growing to six.
-
-
-POLY PLAY - CHORD LIL
-
-Shifts the low interval limit table, which is what stops close intervals turning
-to mud in the low register. Range is -12 to +6 semitones, 0 is the standard
-orchestral table.
-
-Negative allows lower and closer voicings. Positive is more conservative. The
-right value depends on how much low harmonic content your synth patch carries,
-so tune this once by ear against the patch you actually play - a thin patch can
-take a negative value, a rich sawtooth pad usually wants 0 or above.
-
-At the extreme positive end a small number of chords fall back to a plain shell
-voicing (root and guide tones). That is by design and always sounds clean, just
-plainer.
-
-
-POLY PLAY - CHORD TEMP
-
-How much the voicing selection varies between repeats of the same chord. Stored
-in tenths, so 20 is 2.0, the default.
-
-In practice this dial does very little, because after filtering there are only
-ever two to eight usable voicings for any given chord. That is intentional: for
-a sustaining instrument, predictable is better than varied. Set it to 0 for
-completely deterministic voicing. If you want more variety, this is not the lever
-- the constraint system is already doing that job.
-
-
-POLY PLAY - CHORD TOP
-
-Drops the top voice band, in semitones, 0 to 5. 0 puts the top voice between Bb3
-and B4.
-
-The top voice is the one the audience hears as the tune, so it is deliberately
-kept low and stable. If the soloist is playing low - bass clarinet, baritone,
-guitar in low position - raise this to move the whole comp down out of their way
-rather than letting it float above them. At the maximum setting a few chords fall
-back to shell voicings, as above.
+Arming and disarming sends CC86 = 127 / 0, repeated every 2 seconds while armed
+and not playing. The RaspiSynth uses it to switch the patch to polyphonic and
+level chords with single notes; other synths ignore it - use a polyphonic patch.
 
 
 NOTES
 
-Extensions are fixed per quality and there are no altered dominants. Whether a
-G7 wants a b9 or a natural 9 depends almost entirely on the chord that follows
-it, which the instrument cannot know at the moment you blow. A wrong guess there
-is a real clash against the soloist, not a mild blemish, so the line is drawn at
-alterations. Natural extensions do not have that problem - a 9 on a min7 is a 9
-regardless of what follows - so those are always present:
+Every voicing leads each chord from the previous one even across breaths. JAZZ
+extensions are natural ones only (no altered dominants: whether a G7 wants a b9
+depends on the chord that follows, which the instrument cannot know). Velocity
+is scaled down as chords get denser, so chords and single notes balance.
 
-  maj7   root 3 5 7 9
-  dom7   root 3 5 b7 9 13
-  min7   root b3 5 b7 9 11
-  m7b5   root b3 b5 b7 11
-  sus7   root 4 5 b7 9
-  dim7   root b3 b5 bb7
 
-Velocity is scaled down as the chord gets denser, so a five note voicing does not
-arrive five times louder than a single line. If your synth ignores velocity and
-runs its amplitude straight from breath, apply the same scaling on the synth side
-or chords will be much louder than single notes.
+UPGRADING
 
-Chord Mode has no separate voice limit setting. HMZ LIMIT applies to the key
-based harmonizers only, not here.
+Your settings carry over on the first power-on. The old CHORD FROM ROLL (the
+octave rollers choosing the chord type, at the cost of octave control) is gone:
+it becomes PLAY ROOT with CHANGE PLATE. CHORD FROM MEL becomes PLAY MEL, TRILL
+KEYS QUAL becomes CHANGE TRILL, and KEY FIND and KEY are now the one KEY
+setting.

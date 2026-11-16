@@ -103,8 +103,20 @@
 #define CHORDLIL_ADDR 198
 #define CHORDTEMP_ADDR 200
 #define CHORDTOP_ADDR 202
+#define CHORDKEYF_ADDR 204  // KEY FIND
+#define CHORDVOICE_ADDR 206 // VOICING (v50 stored CHK's TRI/7TH here; same values)
+#define CHORDFROM_ADDR 208  // CHORD FROM
+#define CHORDKEY_ADDR 210   // KEY
+#define CHORDSTRUM_ADDR 212 // STRUM
+#define CHORDARP_ADDR 214   // ARP
+#define CHORDARPOCT_ADDR 216
+#define CHORDARPBPM_ADDR 218
+#define CHORDARPDIV_ADDR 220
+#define CHORDINV_ADDR 222    // INVERSION
+#define CHORDCHANGE_ADDR 224 // CHANGE (v54 stored TRILL KEYS NOTE/QUAL here)
+#define CHORDSHOW_ADDR 226   // SHOW
 
-#define EEPROM_SIZE 204 //Last address +2
+#define EEPROM_SIZE 228 //Last address +2
 
 
 //DAC output modes
@@ -121,7 +133,7 @@
 #define DIPSW_FPENABLE    7
 
 //"factory" values for settings
-#define EEPROM_VERSION 49
+#define EEPROM_VERSION 55
 
 #define BREATH_THR_FACTORY 1400
 #define BREATH_MAX_FACTORY 4000
@@ -215,6 +227,18 @@
 #define CHORDLIL_FACTORY 12  // 12 is zero offset on the low interval limit table
 #define CHORDTEMP_FACTORY 20 // 2.0, the shipping temperature (spec section 8)
 #define CHORDTOP_FACTORY 0   // 0 is top voice ceiling at B4, the spec default
+#define CHORDKEYF_FACTORY 0  // KEY FIND AUTO: listen to the melody
+#define CHORDVOICE_FACTORY 0 // VOICING TRI: triads, with V as a dominant 7th
+#define CHORDFROM_FACTORY 0  // CHORD FROM KEY: diatonic chords, rollers are octaves
+#define CHORDKEY_FACTORY 0   // C major
+#define CHORDSTRUM_FACTORY 0  // chords sound together
+#define CHORDARP_FACTORY 0    // arpeggiator off
+#define CHORDARPOCT_FACTORY 1 // one octave
+#define CHORDARPBPM_FACTORY 120
+#define CHORDARPDIV_FACTORY 2 // 1/16
+#define CHORDINV_FACTORY 0    // INVERSION SMOOTH
+#define CHORDCHANGE_FACTORY 1 // CHANGE PLATES: pitch-bend plates pick 7 / m7 / dim7
+#define CHORDSHOW_FACTORY 3   // SHOW BOTH: chord name and roman numeral
 
 #define NO_CHECKSUM 0x7F007F00
 

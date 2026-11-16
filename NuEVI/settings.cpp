@@ -9,6 +9,7 @@
 #include "config.h"
 #include "midi.h"
 #include "led.h"
+#include "keytracker.h"
 
 //Read settings from eeprom. Returns wether or not anything was written (due to factory reset or upgrade)
 void readEEPROM(const bool factoryReset) {
@@ -197,6 +198,59 @@ void readEEPROM(const bool factoryReset) {
             writeSetting(CHORDTEMP_ADDR, CHORDTEMP_FACTORY);
             writeSetting(CHORDTOP_ADDR, CHORDTOP_FACTORY);
         }
+        if (settingsVersion < 50) {
+            writeSetting(CHORDKEYF_ADDR, CHORDKEYF_FACTORY);
+            writeSetting(CHORDVOICE_ADDR, CHORDVOICE_FACTORY);
+        }
+        if (settingsVersion < 51) {
+            // v51 folds the three chord poly modes into one (POLY MODE CHD)
+            // configured in CHORD SETUP. Carry each old mode across:
+            //   11 CHD -> CHORD FROM ROLL, VOICING JAZZ
+            //   12 CHS -> CHORD FROM ROLL, VOICING 7TH
+            //   13 CHK -> CHORD FROM KEY, VOICING as it was (TRI/7TH)
+            uint16_t poly = readSetting(POLYSEL_ADDR);
+            uint16_t from = CHORDFROM_FACTORY;
+            uint16_t voicing = readSetting(CHORDVOICE_ADDR);
+            if (voicing > CHORD_VOICING_7TH)
+                voicing = CHORDVOICE_FACTORY;
+            const uint16_t OLD_FROM_ROLL = 1; // v51-v54 numbering; v55 renumbers below
+            if (poly == 11) {
+                from = OLD_FROM_ROLL;
+                voicing = CHORD_VOICING_JAZZ;
+            } else if (poly == 12) {
+                from = OLD_FROM_ROLL;
+                voicing = CHORD_VOICING_7TH;
+                poly = 11;
+            } else if (poly == 13) {
+                from = 0; // KEY
+                poly = 11;
+            }
+            writeSetting(POLYSEL_ADDR, poly);
+            writeSetting(CHORDFROM_ADDR, from);
+            writeSetting(CHORDVOICE_ADDR, voicing);
+            writeSetting(CHORDKEY_ADDR, CHORDKEY_FACTORY);
+        }
+        if (settingsVersion < 52) {
+            writeSetting(CHORDSTRUM_ADDR, CHORDSTRUM_FACTORY);
+            writeSetting(CHORDARP_ADDR, CHORDARP_FACTORY);
+            writeSetting(CHORDARPOCT_ADDR, CHORDARPOCT_FACTORY);
+            writeSetting(CHORDARPBPM_ADDR, CHORDARPBPM_FACTORY);
+            writeSetting(CHORDARPDIV_ADDR, CHORDARPDIV_FACTORY);
+        }
+        if (settingsVersion < 53) {
+            writeSetting(CHORDINV_ADDR, CHORDINV_FACTORY);
+        }
+        if (settingsVersion < 55) {
+            // v55 streamlines chord mode. CHORD FROM ROLL (the rollers picking
+            // the quality) is gone: it becomes ROOT, with the pitch-bend plates
+            // or trill keys choosing qualities instead. MEL moves from 2 to 1.
+            const uint16_t from = readSetting(CHORDFROM_ADDR);
+            writeSetting(CHORDFROM_ADDR, (settingsVersion >= 51 && from == 2) ? CHORD_FROM_MEL : CHORD_FROM_KEY);
+            // TRILL KEYS QUAL (v54) becomes CHANGE TRILLS; otherwise PLATES.
+            const bool trills = (settingsVersion >= 54) && readSetting(CHORDCHANGE_ADDR) == 1;
+            writeSetting(CHORDCHANGE_ADDR, trills ? CHORD_CHANGE_TRILLS : CHORDCHANGE_FACTORY);
+            writeSetting(CHORDSHOW_ADDR, CHORDSHOW_FACTORY);
+        }
 
         writeSetting(VERSION_ADDR, EEPROM_VERSION);
     }
@@ -226,7 +280,7 @@ void readEEPROM(const bool factoryReset) {
     curve = readSettingBounded(BREATHCURVE_ADDR, 0, 12, BREATHCURVE_FACTORY);
     velSmpDl = readSettingBounded(VEL_SMP_DL_ADDR, 0, 30, VEL_SMP_DL_FACTORY);
     velBias = readSettingBounded(VEL_BIAS_ADDR, 0, 9, VEL_BIAS_FACTORY);
-    pinkySetting = readSettingBounded(PINKY_KEY_ADDR, 0, 31, PINKY_KEY_FACTORY);
+    pinkySetting = readSettingBounded(PINKY_KEY_ADDR, 0, 32, PINKY_KEY_FACTORY);
     fastPatch[0] = readSettingBounded(FP1_ADDR, 0, 127, 0);
     fastPatch[1] = readSettingBounded(FP2_ADDR, 0, 127, 0);
     fastPatch[2] = readSettingBounded(FP3_ADDR, 0, 127, 0);
@@ -264,11 +318,23 @@ void readEEPROM(const bool factoryReset) {
     batteryType = readSettingBounded(BATTYPE_ADDR, 0, 3, BATTYPE_FACTORY);
     harmSetting = readSettingBounded(HARMSET_ADDR, 0, 6, HARMSET_FACTORY);
     harmSelect = readSettingBounded(HARMSEL_ADDR, 0, 7, HARMSEL_FACTORY);
-    polySelect = (PolySelect)readSettingBounded(POLYSEL_ADDR, 0, 12, POLYSEL_FACTORY);
+    polySelect = (PolySelect)readSettingBounded(POLYSEL_ADDR, 0, 11, POLYSEL_FACTORY);
     chordBass = readSettingBounded(CHORDBASS_ADDR, 0, 1, CHORDBASS_FACTORY);
     chordLil = readSettingBounded(CHORDLIL_ADDR, 0, 18, CHORDLIL_FACTORY);
     chordTemp = readSettingBounded(CHORDTEMP_ADDR, 0, 60, CHORDTEMP_FACTORY);
     chordTop = readSettingBounded(CHORDTOP_ADDR, 0, 5, CHORDTOP_FACTORY);
+    chordKeyFind = readSettingBounded(CHORDKEYF_ADDR, 0, 2, CHORDKEYF_FACTORY);
+    chordVoicing = readSettingBounded(CHORDVOICE_ADDR, 0, 3, CHORDVOICE_FACTORY);
+    chordFrom = readSettingBounded(CHORDFROM_ADDR, 0, 1, CHORDFROM_FACTORY);
+    chordKey = readSettingBounded(CHORDKEY_ADDR, 0, KEY_ALL_COUNT - 1, CHORDKEY_FACTORY);
+    chordStrum = readSettingBounded(CHORDSTRUM_ADDR, 0, 12, CHORDSTRUM_FACTORY);
+    chordArp = readSettingBounded(CHORDARP_ADDR, 0, 4, CHORDARP_FACTORY);
+    chordArpOct = readSettingBounded(CHORDARPOCT_ADDR, 1, 3, CHORDARPOCT_FACTORY);
+    chordArpBpm = readSettingBounded(CHORDARPBPM_ADDR, 40, 240, CHORDARPBPM_FACTORY);
+    chordArpDiv = readSettingBounded(CHORDARPDIV_ADDR, 0, 3, CHORDARPDIV_FACTORY);
+    chordInversion = readSettingBounded(CHORDINV_ADDR, 0, 1, CHORDINV_FACTORY);
+    chordChange = readSettingBounded(CHORDCHANGE_ADDR, 0, 2, CHORDCHANGE_FACTORY);
+    chordShow = readSettingBounded(CHORDSHOW_ADDR, 0, 3, CHORDSHOW_FACTORY);
     fwcType = readSettingBounded(FWCTYPE_ADDR, 0, 4, FWCTYPE_FACTORY);
     fwcLockH = readSettingBounded(FWCLCH_ADDR, 0, 1, FWCLCH_FACTORY);
     fwcDrop2 = readSettingBounded(FWCDP2_ADDR, 0, 1, FWCDP2_FACTORY);

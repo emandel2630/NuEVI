@@ -11,6 +11,9 @@
 #include "midi.h"
 #include "numenu.h"
 #include "led.h"
+#include "keytracker.h"
+#include "chordfx.h"
+#include "chordname.h"
 
 enum CursorIdx {
     EMain,
@@ -22,6 +25,8 @@ enum CursorIdx {
     ERotSubA,
     ERotSubB,
     ERotSubC,
+    EChord,
+    EChordMore,
     // NEVER ADD ANYTHING AFTER THIS, ONLY ABOVE
     NUM_CURSORS
 };
@@ -193,6 +198,7 @@ static const unsigned char PROGMEM nuevi_logo_bmp[] = {
 #endif
 
 extern void readSwitches(void);
+extern int mainState; // NuEVI.ino: NOTE_OFF when nothing is sounding
 extern Adafruit_MPR121 touchSensor;
 
 extern const MenuPage mainMenuPage; // Forward declaration.
@@ -916,10 +922,7 @@ static void polySelectOptionGet(SubMenuRef __unused, char *out, const char **__u
         strncpy(out, "RTC", 4);
         break;
     case 11:
-        strncpy(out, "CHD", 4);
-        break;
-    case 12:
-        strncpy(out, "CHS", 4);
+        strncpy(out, "CHD", 4); // configured in CHORD SETUP
         break;
     }
 }
@@ -934,7 +937,7 @@ const MenuEntrySub polySelectMenu = {
     "SELECT",
     (uint16_t *)&polySelect,
     0,
-    12,
+    11,
     MenuEntryFlags::EMenuEntryWrap,
     polySelectOptionGet,
     polySelectSave,
@@ -962,9 +965,99 @@ const MenuEntrySub hmzLimitMenu = {
     nullptr,
 };
 
+//***********************************************************
+// Chord setup (POLY MODE CHD). Ordered the way the decisions are made: what
+// picks the chord, which key, how it is voiced, then the jazz fine tuning.
+
+const MenuEntryStateCh chordSetupMenu = {MenuType::EStateChange, "CHORD SETUP", CHORD_MENU};
+
+static void chordPlayOptionGet(SubMenuRef __unused, char *out, const char **__unused unit) {
+    // ROOT: your note is the chord's root - comping, you play the changes.
+    // MEL: your note is the melody on top - the chord goes under it.
+    strncpy(out, (chordFrom == CHORD_FROM_MEL) ? "MEL" : "ROOT", 5);
+}
+
+static void chordPlaySave(SubMenuRef __unused) {
+    writeSetting(CHORDFROM_ADDR, chordFrom);
+}
+
+const MenuEntrySub chordPlayMenu = {
+    MenuType::ESub,
+    "PLAY",
+    "YOUR NOTE IS",
+    &chordFrom,
+    0,
+    1,
+    MenuEntryFlags::EMenuEntryWrap,
+    chordPlayOptionGet,
+    chordPlaySave,
+    nullptr,
+};
+
+static uint8_t keyAsWritten(uint8_t concertKey);
+
+static void chordKeyOptionGet(SubMenuRef sub, char *out, const char **unit) {
+    // AUTO: worked out from what you play (and quick arpeggios). ARP: only
+    // arpeggios change it. Then every key, fixed: C ... B, Cm ... Bm, then the
+    // blues keys C BLUES ... Bm BLUES. Shown as fingered when transposed.
+    const unsigned short v = *sub.valuePtr;
+    if (v < 2) {
+        strncpy(out, v ? "ARP" : "AUTO", 5);
+        *unit = keyName(keyAsWritten((uint8_t)chordKeyNow)); // what it is using now
+        return;
+    }
+    const uint8_t key = (uint8_t)((v - 2) % KEY_ALL_COUNT);
+    strncpy(out, keyName(keyAsWritten(key)), 4);
+    if (keyIsBlues(key))
+        *unit = "BLUES";
+}
+
+static void chordKeySave(SubMenuRef __unused) {
+    chordKeyChoose(chordKeyChoice);
+}
+
+const MenuEntrySub chordKeyMenu = {
+    MenuType::ESub,
+    "KEY",
+    "KEY",
+    &chordKeyChoice,
+    0,
+    KEY_ALL_COUNT + 1,
+    MenuEntryFlags::EMenuEntryWrap,
+    chordKeyOptionGet,
+    chordKeySave,
+    nullptr,
+};
+
+static void chordVoicingOptionGet(SubMenuRef __unused, char *out, const char **__unused unit) {
+    // TRI: close triads. 7TH: close seventh chords. JAZZ: extended voicings
+    // (9, 11, 13; rootless with a bassist; drop 2/3), voice-led. BARB:
+    // barbershop quartet - root in the bass, ringing sevenths; with PLAY MEL
+    // the tenor sings above your melody.
+    static const char *const names[] = {"TRI", "7TH", "JAZZ", "BARB"};
+    strncpy(out, names[chordVoicing < 4 ? chordVoicing : 0], 5);
+}
+
+static void chordVoicingSave(SubMenuRef __unused) {
+    writeSetting(CHORDVOICE_ADDR, chordVoicing);
+}
+
+const MenuEntrySub chordVoicingMenu = {
+    MenuType::ESub,
+    "SOUND",
+    "VOICING",
+    &chordVoicing,
+    0,
+    3,
+    MenuEntryFlags::EMenuEntryWrap,
+    chordVoicingOptionGet,
+    chordVoicingSave,
+    nullptr,
+};
+
 static void chordBassOptionGet(SubMenuRef __unused, char *out, const char **__unused unit) {
-    // WITH: a bassist is present, so the root is dropped and the voicings are
-    // rootless. SOLO: we cover root duty ourselves.
+    // WITH: a bassist is present - no bass note, and JAZZ goes rootless.
+    // SOLO: we cover root duty ourselves - the root is added underneath.
     strncpy(out, chordBass ? "SOLO" : "WITH", 5);
 }
 
@@ -974,7 +1067,7 @@ static void chordBassSave(SubMenuRef __unused) {
 
 const MenuEntrySub chordBassMenu = {
     MenuType::ESub,
-    "CHORD BASS",
+    "BASS",
     "ROOT",
     &chordBass,
     0,
@@ -982,6 +1075,29 @@ const MenuEntrySub chordBassMenu = {
     MenuEntryFlags::EMenuEntryWrap,
     chordBassOptionGet,
     chordBassSave,
+    nullptr,
+};
+
+static void chordTopOptionGet(SubMenuRef sub, char *out, const char **__unused unit) {
+    // Semitones to drop the top voice band by. Raise this when the soloist is
+    // low rather than letting the comping voice above them.
+    numToString((int16_t) - (*sub.valuePtr), out, true);
+}
+
+static void chordTopSave(SubMenuRef __unused) {
+    writeSetting(CHORDTOP_ADDR, chordTop);
+}
+
+const MenuEntrySub chordTopMenu = {
+    MenuType::ESub,
+    "JAZZ TOP",
+    "SHIFT",
+    &chordTop,
+    0,
+    5,
+    MenuEntryFlags::EMenuEntryWrap,
+    chordTopOptionGet,
+    chordTopSave,
     nullptr,
 };
 
@@ -997,7 +1113,7 @@ static void chordLilSave(SubMenuRef __unused) {
 
 const MenuEntrySub chordLilMenu = {
     MenuType::ESub,
-    "CHORD LIL",
+    "JAZZ LIL",
     "OFFSET",
     &chordLil,
     0,
@@ -1018,7 +1134,7 @@ static void chordTempSave(SubMenuRef __unused) {
 
 const MenuEntrySub chordTempMenu = {
     MenuType::ESub,
-    "CHORD TEMP",
+    "JAZZ TEMP",
     "x0.1",
     &chordTemp,
     0,
@@ -1029,28 +1145,224 @@ const MenuEntrySub chordTempMenu = {
     nullptr,
 };
 
-static void chordTopOptionGet(SubMenuRef sub, char *out, const char **__unused unit) {
-    // Semitones to drop the top voice band by. Raise this when the soloist is
-    // low rather than letting the comping voice above them.
-    numToString((int16_t)-(*sub.valuePtr), out, true);
+static void chordStrumOptionGet(SubMenuRef sub, char *out, const char **unit) {
+    // Milliseconds between the notes of a new chord, lowest first.
+    if (*sub.valuePtr == 0) {
+        strncpy(out, "OFF", 4);
+    } else {
+        numToString((int16_t)(*sub.valuePtr * 5), out, false);
+        *unit = "ms";
+    }
 }
 
-static void chordTopSave(SubMenuRef __unused) {
-    writeSetting(CHORDTOP_ADDR, chordTop);
+static void chordStrumSave(SubMenuRef __unused) {
+    writeSetting(CHORDSTRUM_ADDR, chordStrum);
 }
 
-const MenuEntrySub chordTopMenu = {
+const MenuEntrySub chordStrumMenu = {
     MenuType::ESub,
-    "CHORD TOP",
-    "SHIFT",
-    &chordTop,
+    "STRUM",
+    "NOTE GAP",
+    &chordStrum,
     0,
-    5,
+    12,
     MenuEntryFlags::EMenuEntryWrap,
-    chordTopOptionGet,
-    chordTopSave,
+    chordStrumOptionGet,
+    chordStrumSave,
     nullptr,
 };
+
+static void chordArpOptionGet(SubMenuRef __unused, char *out, const char **__unused unit) {
+    static const char *const names[CHORD_ARP_COUNT] = {"OFF", "UP", "DN", "UPDN", "RND"};
+    strncpy(out, names[chordArp < CHORD_ARP_COUNT ? chordArp : 0], 5);
+}
+
+static void chordArpSave(SubMenuRef __unused) {
+    writeSetting(CHORDARP_ADDR, chordArp);
+}
+
+const MenuEntrySub chordArpMenu = {
+    MenuType::ESub,
+    "ARP",
+    "PATTERN",
+    &chordArp,
+    0,
+    CHORD_ARP_COUNT - 1,
+    MenuEntryFlags::EMenuEntryWrap,
+    chordArpOptionGet,
+    chordArpSave,
+    nullptr,
+};
+
+static void chordArpDivOptionGet(SubMenuRef __unused, char *out, const char **__unused unit) {
+    static const char *const names[4] = {"8", "8T", "16", "16T"};
+    strncpy(out, names[chordArpDiv & 3], 4);
+}
+
+static void chordArpDivSave(SubMenuRef __unused) {
+    writeSetting(CHORDARPDIV_ADDR, chordArpDiv);
+}
+
+const MenuEntrySub chordArpDivMenu = {
+    MenuType::ESub,
+    "ARP NOTE",
+    "NOTE VALUE",
+    &chordArpDiv,
+    0,
+    3,
+    MenuEntryFlags::EMenuEntryWrap,
+    chordArpDivOptionGet,
+    chordArpDivSave,
+    nullptr,
+};
+
+static void chordArpBpmOptionGet(SubMenuRef sub, char *out, const char **unit) {
+    numToString((int16_t)(*sub.valuePtr), out, false);
+    *unit = "BPM";
+}
+
+static void chordArpBpmSave(SubMenuRef __unused) {
+    writeSetting(CHORDARPBPM_ADDR, chordArpBpm);
+}
+
+const MenuEntrySub chordArpBpmMenu = {
+    MenuType::ESub,
+    "ARP TEMPO",
+    "TEMPO",
+    &chordArpBpm,
+    40,
+    240,
+    MenuEntryFlags::ENone,
+    chordArpBpmOptionGet,
+    chordArpBpmSave,
+    nullptr,
+};
+
+static void chordArpOctOptionGet(SubMenuRef sub, char *out, const char **__unused unit) {
+    numToString((int16_t)(*sub.valuePtr), out, false);
+}
+
+static void chordArpOctSave(SubMenuRef __unused) {
+    writeSetting(CHORDARPOCT_ADDR, chordArpOct);
+}
+
+const MenuEntrySub chordArpOctMenu = {
+    MenuType::ESub,
+    "ARP OCT",
+    "OCTAVES",
+    &chordArpOct,
+    1,
+    3,
+    MenuEntryFlags::EMenuEntryWrap,
+    chordArpOctOptionGet,
+    chordArpOctSave,
+    nullptr,
+};
+
+static void chordInvOptionGet(SubMenuRef __unused, char *out, const char **__unused unit) {
+    // SMOOTH: the inversion that moves the voices least, so the chord can start
+    // below the fingered note. ROOT: the fingered note is always the bottom.
+    strncpy(out, chordInversion ? "ROOT" : "SMTH", 5);
+}
+
+static void chordInvSave(SubMenuRef __unused) {
+    writeSetting(CHORDINV_ADDR, chordInversion);
+}
+
+const MenuEntrySub chordInvMenu = {
+    MenuType::ESub,
+    "INVERSION",
+    "TRI/7TH",
+    &chordInversion,
+    0,
+    1,
+    MenuEntryFlags::EMenuEntryWrap,
+    chordInvOptionGet,
+    chordInvSave,
+    nullptr,
+};
+
+static void chordChangeOptionGet(SubMenuRef __unused, char *out, const char **__unused unit) {
+    // What overrides the key's chord while playing (PLAY ROOT):
+    // PLATE: pitch-bend plates - up 7, down m7, both dim7 (no bending then).
+    // TRILL: trill keys - seven qualities (no trill pitch then).
+    static const char *const names[3] = {"OFF", "PLATE", "TRILL"};
+    strncpy(out, names[chordChange < 3 ? chordChange : 0], 6);
+}
+
+static void chordChangeSave(SubMenuRef __unused) {
+    writeSetting(CHORDCHANGE_ADDR, chordChange);
+}
+
+const MenuEntrySub chordChangeMenu = {
+    MenuType::ESub,
+    "CHANGE",
+    "CHORD TYPE BY",
+    &chordChange,
+    0,
+    2,
+    MenuEntryFlags::EMenuEntryWrap,
+    chordChangeOptionGet,
+    chordChangeSave,
+    nullptr,
+};
+
+static void chordShowOptionGet(SubMenuRef __unused, char *out, const char **__unused unit) {
+    // The display while chords are armed: the chord's name ("A7"), its roman
+    // numeral in the key ("V7/ii"), or both.
+    static const char *const names[4] = {"OFF", "NAME", "ROMAN", "BOTH"};
+    strncpy(out, names[chordShow < 4 ? chordShow : 0], 6);
+}
+
+static void chordShowSave(SubMenuRef __unused) {
+    writeSetting(CHORDSHOW_ADDR, chordShow);
+}
+
+const MenuEntrySub chordShowMenu = {
+    MenuType::ESub,
+    "SHOW",
+    "CHORD DISPLAY",
+    &chordShow,
+    0,
+    3,
+    MenuEntryFlags::EMenuEntryWrap,
+    chordShowOptionGet,
+    chordShowSave,
+    nullptr,
+};
+
+const MenuEntryStateCh chordMoreMenu = {MenuType::EStateChange, "MORE", CHORD_MORE_MENU};
+
+// CHORD SETUP, in the order you decide things: what your note is, the key,
+// the sound, how to change a chord on the fly. Then texture and display.
+// The fine-tuning lives on MORE.
+const MenuEntry *chordMenuEntries[] = {
+    (MenuEntry *)&chordPlayMenu,
+    (MenuEntry *)&chordKeyMenu,
+    (MenuEntry *)&chordVoicingMenu,
+    (MenuEntry *)&chordChangeMenu,
+    (MenuEntry *)&chordBassMenu,
+    (MenuEntry *)&chordInvMenu,
+    (MenuEntry *)&chordStrumMenu,
+    (MenuEntry *)&chordArpMenu,
+    (MenuEntry *)&chordShowMenu,
+    (MenuEntry *)&chordMoreMenu};
+
+const MenuPage chordMenuPage = {
+    "CHORD SETUP", 0, CursorIdx::EChord, ROTATOR_MENU, ARR_LEN(chordMenuEntries), chordMenuEntries};
+
+const MenuEntry *chordMoreEntries[] = {
+    (MenuEntry *)&chordArpDivMenu,
+    (MenuEntry *)&chordArpBpmMenu,
+    (MenuEntry *)&chordArpOctMenu,
+    (MenuEntry *)&chordTopMenu,
+    (MenuEntry *)&chordLilMenu,
+    (MenuEntry *)&chordTempMenu};
+
+const MenuPage chordMorePage = {
+    "CHORD MORE", 0, CursorIdx::EChordMore, CHORD_MENU, ARR_LEN(chordMoreEntries), chordMoreEntries};
+
+//***********************************************************
 
 static void otfKeyOptionGet(SubMenuRef __unused, char *out, const char **__unused) {
     if (otfKey)
@@ -1106,8 +1418,11 @@ const MenuEntry *rotSubCMenuEntries[] = {
 const MenuPage rotSubCMenuPage = {
     "ROTATOR C", 0, CursorIdx::ERotSubC, ROTATOR_MENU, ARR_LEN(rotSubCMenuEntries), rotSubCMenuEntries};
 
+// CHORD SETUP right under POLY MODE; the rest belongs to the older
+// harmonizer and rotator modes (HMZ KEY is not chord mode's key).
 const MenuEntry *rotatorMenuEntries[] = {
     (MenuEntry *)&polySelectMenu,
+    (MenuEntry *)&chordSetupMenu,
     (MenuEntry *)&hmzKeyMenu,
     (MenuEntry *)&otfKeyMenu,
     (MenuEntry *)&hmzLimitMenu,
@@ -1117,11 +1432,7 @@ const MenuEntry *rotatorMenuEntries[] = {
     (MenuEntry *)&rotatorPrioMenu,
     (MenuEntry *)&rotSubAMenu,
     (MenuEntry *)&rotSubBMenu,
-    (MenuEntry *)&rotSubCMenu,
-    (MenuEntry *)&chordBassMenu,
-    (MenuEntry *)&chordLilMenu,
-    (MenuEntry *)&chordTempMenu,
-    (MenuEntry *)&chordTopMenu};
+    (MenuEntry *)&rotSubCMenu};
 
 
 const MenuPage rotatorMenuPage = {
@@ -1764,11 +2075,11 @@ const MenuEntrySub deglitchMenu = {
 
 #if defined(NURAD)
 const MenuEntrySub pinkyMenu = {
-    MenuType::ESub, "MOD KEY", "MOD KEY", &pinkySetting, 0, 31, MenuEntryFlags::ENone,
+    MenuType::ESub, "MOD KEY", "MOD KEY", &pinkySetting, 0, 32, MenuEntryFlags::ENone,
     [](SubMenuRef __unused, char *textBuffer, const char **__unused unit) {
 #else
 const MenuEntrySub pinkyMenu = {
-    MenuType::ESub, "PINKY KEY", "PINKY KEY", &pinkySetting, 0, 31, MenuEntryFlags::ENone,
+    MenuType::ESub, "PINKY KEY", "PINKY KEY", &pinkySetting, 0, 32, MenuEntryFlags::ENone,
     [](SubMenuRef __unused, char *textBuffer, const char **__unused unit) {
 #endif
         if (pinkySetting == PBD)
@@ -1787,6 +2098,8 @@ const MenuEntrySub pinkyMenu = {
             strncpy(textBuffer, "ECH", 4);
         else if (pinkySetting == QTN)
             strncpy(textBuffer, "QTN", 4);
+        else if (pinkySetting == LOOP)
+            strncpy(textBuffer, "LOP", 4); // looper button
         else
             numToString(pinkySetting - 12, textBuffer, true);
     },
@@ -2395,6 +2708,202 @@ static bool patchPageUpdate(KeyState &input, uint32_t timeNow) {
     return redraw;
 }
 
+// Keys are kept at sounding (concert) pitch - that is what the chords are
+// built from and what the key finder hears. With TRANSPOSE set, the player
+// fingers in written pitch, so the display shows the key that way: TRANSPOSE
+// Bb (10, "Bb>") sounds a written C as Bb, so concert Bb is shown as C.
+static int transposeSemitones() {
+    return (int)transpose - 12;
+}
+static uint8_t keyAsWritten(uint8_t concertKey) {
+    return keyTransposed(concertKey, -transposeSemitones());
+}
+
+//***********************************************************
+// Chord view: while Chord Mode is armed the display shows the key, then each
+// chord as it is played - its name, its roman numeral in the key, or both
+// (CHORD SETUP - SHOW) - and goes dark CHORD_VIEW_MS after the last change.
+//
+// A full-screen Adafruit display() holds the processor for the whole I2C
+// transfer, which is not acceptable mid-phrase. So the view draws into the
+// frame buffer (quick, no I/O) and streams it to the panel FLUSH_CHUNK bytes
+// per menu() call, a fraction of a millisecond each; the panel is switched on
+// only once a whole frame has arrived, so it never shows a stale image.
+
+#define CHORD_VIEW_MS 10000
+#define OLED_ADDR 0x3C
+#define FLUSH_CHUNK 16 // data bytes per I2C transaction (Wire buffers 32)
+
+static uint32_t chordViewTime = 0;
+static int16_t flushPos = -1;      // next frame-buffer byte to send, -1 idle
+static bool panelOn = false;       // the panel is lit by this view
+static bool viewDirty = false;     // the frame buffer needs redrawing
+static uint8_t viewRoot = 0xFF;    // chord shown (concert pitch class), 0xFF = key screen
+static uint8_t viewQuality = 0xFF;
+static int viewKey = -1;           // key the screen was drawn for
+static int viewTranspose = 0;
+
+static void flushStart() {
+    display.ssd1306_command(SSD1306_PAGEADDR);
+    display.ssd1306_command(0);
+    display.ssd1306_command(7);
+    display.ssd1306_command(SSD1306_COLUMNADDR);
+    display.ssd1306_command(0);
+    display.ssd1306_command(127);
+    flushPos = 0;
+}
+
+static void flushStep() {
+    if (flushPos < 0)
+        return;
+    const uint8_t *buf = display.getBuffer();
+    const int16_t total = 128 * 64 / 8;
+    Wire.beginTransmission(OLED_ADDR);
+    Wire.write((uint8_t)0x40); // data
+    for (uint8_t k = 0; k < FLUSH_CHUNK && flushPos < total; k++)
+        Wire.write(buf[flushPos++]);
+    Wire.endTransmission();
+    if (flushPos >= total) {
+        flushPos = -1;
+        if (!panelOn) {
+            display.ssd1306_command(SSD1306_DISPLAYON);
+            panelOn = true;
+        }
+    }
+}
+
+static void drawCentered(const char *text, uint8_t size, int16_t y) {
+    display.setTextSize(size);
+    int16_t x = (int16_t)((128 - (int)strlen(text) * 6 * size) / 2);
+    display.setCursor(x < 0 ? 0 : x, y);
+    display.print(text);
+}
+
+// "Eb", "Cm BLUES" ... as fingered.
+static void keyLabel(uint8_t key, char *out) {
+    strcpy(out, keyName(keyAsWritten(key)));
+    if (keyIsBlues(key))
+        strcat(out, " BLUES");
+}
+
+static void drawKeyScreen(uint8_t key) {
+    static const char *const find[3] = {"AUTO", "ARP", "SET"};
+    drawCentered(chordFrom == CHORD_FROM_MEL ? "CHORDS: MELODY" : "CHORDS: ROOT", 1, 0);
+    drawCentered(keyName(keyAsWritten(key)), 4, 14);
+    char line[24];
+    strcpy(line, keyIsBlues(key) ? (keyIsMinor(key) ? "MINOR BLUES" : "BLUES") : (keyIsMinor(key) ? "MINOR" : "MAJOR"));
+    strcat(line, " - ");
+    strcat(line, find[chordKeyFind < 3 ? chordKeyFind : 0]);
+    if (transposeSemitones() % 12) {
+        strcat(line, " (");
+        strcat(line, keyName(key));
+        strcat(line, ")"); // the concert key
+    }
+    drawCentered(line, 1, 56);
+}
+
+static void drawChordScreen(uint8_t key) {
+    char top[24], name[12], roman[12];
+    strcpy(top, "KEY ");
+    keyLabel(key, top + 4);
+    drawCentered(top, 1, 0);
+    chordNameStr(viewRoot, (ChordQuality)viewQuality, key, transposeSemitones(), name, sizeof name);
+    chordRomanStr(viewRoot, (ChordQuality)viewQuality, key, roman, sizeof roman);
+    if (chordShow == CHORD_SHOW_NAME) {
+        drawCentered(name, 3, 24);
+    } else if (chordShow == CHORD_SHOW_ROMAN) {
+        drawCentered(roman, strlen(roman) <= 7 ? 3 : 2, 24);
+    } else {
+        drawCentered(name, 3, 13);
+        drawCentered(roman, 2, 44);
+    }
+}
+
+static void chordViewDraw() {
+    chordKeySync();
+    const uint8_t key = (uint8_t)chordKeyNow;
+    display.clearDisplay();
+    display.setTextColor(WHITE);
+    if (viewRoot == 0xFF)
+        drawKeyScreen(key);
+    else
+        drawChordScreen(key);
+    viewKey = key;
+    viewTranspose = transposeSemitones();
+    flushStart();
+}
+
+static void chordViewClose() {
+    flushPos = -1;
+    display.ssd1306_command(SSD1306_DISPLAYOFF);
+    display.clearDisplay(); // the buffer only; the panel is already dark
+    panelOn = false;
+    menuState = DISPLAYOFF_IDL;
+    stateFirstRun = 0; // so the idle page does not push the blank buffer
+}
+
+static bool chordViewOpen() {
+    if (menuState != DISPLAYOFF_IDL && menuState != CHORD_VIEW)
+        return false; // a menu is open: leave it alone
+    if (menuState != CHORD_VIEW)
+        panelOn = false; // lit again once the first frame is in
+    menuState = CHORD_VIEW;
+    stateFirstRun = 0;
+    chordViewTime = millis();
+    menuTime = chordViewTime; // keep the one-minute menu timeout away
+    return true;
+}
+
+void menuShowChordKey(bool armed) {
+    if (armed) {
+        if (chordViewOpen()) {
+            viewRoot = viewQuality = 0xFF;
+            viewDirty = true;
+        }
+    } else if (menuState == CHORD_VIEW) {
+        chordViewClose();
+    }
+}
+
+void menuChordPlayed(uint8_t rootPc, uint8_t quality) {
+    if (chordShow == CHORD_SHOW_OFF)
+        return;
+    const bool wasShowing = menuState == CHORD_VIEW;
+    if (!chordViewOpen())
+        return;
+    if (!wasShowing || rootPc != viewRoot || quality != viewQuality)
+        viewDirty = true;
+    viewRoot = rootPc;
+    viewQuality = quality;
+}
+
+static bool chordViewUpdate(KeyState &input, uint32_t timeNow) {
+    if (input.changed && input.current) {
+        if (input.current == BTN_MENU) {
+            flushPos = -1;
+            display.ssd1306_command(SSD1306_DISPLAYON);
+            panelOn = true;
+            menuState = MAIN_MENU; // drawn in full by the menu
+            stateFirstRun = 1;
+            return false;
+        }
+        chordViewClose();
+        return false;
+    }
+    if (!viewDirty) {
+        chordKeySync();
+        viewDirty = ((int)chordKeyNow != viewKey) || (transposeSemitones() != viewTranspose);
+    }
+    if (viewDirty) {
+        viewDirty = false;
+        chordViewDraw(); // into the buffer; the transfer starts over
+    }
+    flushStep();
+    if ((timeNow - chordViewTime) > CHORD_VIEW_MS && flushPos < 0)
+        chordViewClose();
+    return false; // never a blocking full-screen display()
+}
+
 static bool idlePageUpdate(KeyState &__unused input, uint32_t __unused timeNow) {
     bool redraw = false;
     if (stateFirstRun) {
@@ -2530,6 +3039,12 @@ void menu() {
         redraw |= updatePage((const MenuPage *)&rotSubBMenuPage, input, timeNow);
     } else if (menuState == ROTC_MENU) {
         redraw |= updatePage((const MenuPage *)&rotSubCMenuPage, input, timeNow);
+    } else if (menuState == CHORD_MENU) {
+        redraw |= updatePage(&chordMenuPage, input, timeNow);
+    } else if (menuState == CHORD_MORE_MENU) {
+        redraw |= updatePage(&chordMorePage, input, timeNow);
+    } else if (menuState == CHORD_VIEW) {
+        redraw |= chordViewUpdate(input, timeNow);
     }
 
     if (redraw) {

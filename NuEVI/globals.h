@@ -27,6 +27,7 @@
 #define GLD 29
 #define ECH 30
 #define QTN 31
+#define LOOP 32 // pinky key is the looper button (CC85 to the synth, see loopButtonService)
 
 #define MOD 13
 
@@ -47,9 +48,32 @@ enum PolySelect : unsigned short {
     ERotatorA = 8,
     ERotatorB = 9,
     ERotatorC = 10,
-    EChordMode = 11, // octave rollers select chord quality, fingering supplies the root
-    EChordSimple = 12, // as EChordMode, but always the plain root-position 7th chord (for testing)
+    EChordMode = 11, // chord mode, configured in CHORD SETUP (chordFrom, chordVoicing, ...).
+                     // Settings before v51 also stored 12 (simple) and 13 (key); readEEPROM
+                     // migrates those to 11.
 };
+
+// CHORD SETUP values.
+// CHORD SETUP - PLAY: what the fingered note is.
+#define CHORD_FROM_KEY 0 // ROOT: the chord's root, in its own register; the key picks the chord
+#define CHORD_FROM_MEL 1 // MELODY: the top of the chord; the key picks a chord to go under it
+// CHORD SETUP - SOUND
+#define CHORD_VOICING_TRI 0  // close-position triads (V is still a dominant 7th)
+#define CHORD_VOICING_7TH 1  // close-position seventh chords
+#define CHORD_VOICING_JAZZ 2 // extended jazz voicings: rootless with a bassist, voice-led
+#define CHORD_VOICING_BARB 3 // barbershop quartet: four voices, root in the bass, ringing 7ths
+// CHORD SETUP - CHANGE: what overrides the key's chord while playing
+#define CHORD_CHANGE_OFF 0    // nothing: always the key's chord
+#define CHORD_CHANGE_PLATES 1 // pitch-bend plates: up 7, down m7, both dim7 (no pitch bend)
+#define CHORD_CHANGE_TRILLS 2 // trill keys: seven qualities (no trill pitch)
+// CHORD SETUP - SHOW: the chord display
+#define CHORD_SHOW_OFF 0
+#define CHORD_SHOW_NAME 1  // "A7"
+#define CHORD_SHOW_ROMAN 2 // "V7/ii"
+#define CHORD_SHOW_BOTH 3
+#define CHORD_KEY_FIND_AUTO 0 // listen to what is played, plus arpeggio declarations
+#define CHORD_KEY_FIND_ARP 1  // arpeggio declarations only
+#define CHORD_KEY_FIND_SET 2  // the KEY setting, and nothing else
 
 struct Rotator 
 {
@@ -102,7 +126,8 @@ extern unsigned short octave;
 extern unsigned short curve;
 extern unsigned short velSmpDl;  // 0-30 ms
 extern unsigned short velBias;   // 0-9
-extern unsigned short pinkySetting; // 0 - 11 (QuickTranspose -12 to -1), 12 (pb/2), 13 - 24 (QuickTranspose +1 to +12), 25 (EC2), 26 (ECSW), 27 (LVL), 28 (LVLP)
+extern int16_t loopLightLevel; // looper light on the P LED, -1 = off (NuEVI.ino)
+extern unsigned short pinkySetting; // 0 - 11 (QuickTranspose -12 to -1), 12 (pb/2), 13 - 24 (QuickTranspose +1 to +12), 25 (EC2), 26 (ECSW), 27 (LVL), 28 (LVLP), 29 (GLD), 30 (ECH), 31 (QTN), 32 (LOOP)
 extern unsigned short dipSwBits; // virtual dip switch settings for special modes (work in progress)
 extern unsigned short priority; // mono priority for rotator chords
 extern unsigned short vibSens; // vibrato sensitivity
@@ -136,6 +161,23 @@ extern unsigned short chordBass;  // 0 - a bassist is present (rootless), 1 - we
 extern unsigned short chordLil;   // low interval limit offset, stored 0-18 for -12..+6 semitones
 extern unsigned short chordTemp;  // softmax temperature x10, 0 selects lowest cost deterministically
 extern unsigned short chordTop;   // top voice ceiling, stored as semitones below B4 (0-5)
+extern unsigned short chordFrom;    // PLAY: CHORD_FROM_KEY (ROOT) or CHORD_FROM_MEL (MELODY)
+extern unsigned short chordVoicing; // CHORD_VOICING_*
+extern unsigned short chordKeyFind; // CHORD_KEY_FIND_*
+extern unsigned short chordKey;     // stored key 0-23 (12+ minor): fixed in SET, the start key otherwise
+extern unsigned short chordKeyNow;  // the key in use right now (concert pitch)
+extern unsigned short chordKeyChoice; // KEY menu: 0 AUTO, 1 ARP, 2+ a fixed key (chordKey + 2)
+extern unsigned short chordChange;  // CHANGE: CHORD_CHANGE_*
+extern unsigned short chordShow;    // SHOW: CHORD_SHOW_*
+extern unsigned short chordStrum;   // STRUM: 0 off, else x5 ms between chord notes
+extern unsigned short chordArp;     // ARP: ChordArpMode (chordfx.h)
+extern unsigned short chordArpOct;  // ARP OCT: 1-3
+extern unsigned short chordArpBpm;  // ARP BPM: 40-240
+extern unsigned short chordInversion; // INVERSION: 0 SMOOTH, 1 ROOT (fingered note on the bottom)
+extern unsigned short chordArpDiv;  // ARP NOTE: 0 1/8, 1 1/8T, 2 1/16, 3 1/16T
+void chordKeySet(unsigned short key);       // fix the key (Special gesture): KEY FIND becomes SET
+void chordKeyChoose(unsigned short choice); // KEY menu: 0 AUTO, 1 ARP, 2+ a fixed key
+void chordKeySync();                        // refresh chordKeyNow and chordKeyChoice
 extern unsigned short otfKey; //OFF:ON
 extern unsigned short breathInterval; // 3-15
 extern unsigned short biteControl; // OFF, VIB, GLD, CC

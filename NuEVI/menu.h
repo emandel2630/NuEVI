@@ -22,6 +22,9 @@
 #define ROTA_MENU 10
 #define ROTB_MENU 11
 #define ROTC_MENU 12
+#define CHORD_MENU 13
+#define CHORD_VIEW 14      // chord mode armed: the key, then each chord played
+#define CHORD_MORE_MENU 15 // CHORD SETUP - MORE
 
 #define ARR_LEN(a)  (sizeof (a) / sizeof (a[0]))
 
@@ -44,6 +47,12 @@ void initDisplay();
 void logoDisplay();
 void showVersion();
 void menu();
+// Chord Mode armed (true) or disarmed (false): show the key on the display,
+// unless a menu is open.
+void menuShowChordKey(bool armed);
+// A chord was just played (root pitch class and ChordQuality, concert pitch):
+// show it (CHORD SETUP - SHOW).
+void menuChordPlayed(uint8_t rootPc, uint8_t quality);
 void drawSensorPixels();
 
 #if defined(I2CSCANNER)
