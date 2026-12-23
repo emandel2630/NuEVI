@@ -556,15 +556,18 @@ static int drawPatchLines(const char *text, int y, int size, int lineHeight) {
     return y;
 }
 
-// Patch view for a patch that has a name (patchnames.h): the number small in
-// the top right corner, the title in the 2x font, the description under it.
+// Patch view for a patch that has a name (patchnames.h): number and title
+// ("2: Black Market Bass") in the 2x font, the description under it. While the
+// pinky boxes are shown in the top row the title moves below them and the
+// description makes room.
 static void drawNamedPatch(const PatchName &name) {
-    display.setTextSize(1);
-    display.setCursor(patch < 10 ? 122 : (patch < 100 ? 116 : 110), 0);
-    display.print(patch);
-    int y = drawPatchLines(name.title, 10, 2, 16);
+    if (FPD) {
+        drawPatchLines(name.title, 9, 2, 16);
+        return;
+    }
+    int y = drawPatchLines(name.title, 0, 2, 16);
     if (name.desc) {
-        drawPatchLines(name.desc, y + 3, 1, 9);
+        drawPatchLines(name.desc, y + (y < 48 ? 4 : 0), 1, y < 48 ? 9 : 8);
     }
 }
 
