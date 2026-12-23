@@ -11,6 +11,7 @@
 #include "midi.h"
 #include "numenu.h"
 #include "led.h"
+#include "patchnames.h"
 
 enum CursorIdx {
     EMain,
@@ -39,7 +40,7 @@ const unsigned long debounceDelay = 30; // the debounce time; increase if the ou
 const unsigned long buttonRepeatInterval = 50;
 const unsigned long buttonRepeatDelay = 400;
 const unsigned long cursorBlinkInterval = 300; // the cursor blink toggle interval time
-const unsigned long patchViewTimeUp = 2000;    // ms until patch view shuts off
+const unsigned long patchViewTimeUp = 4000;    // ms until patch view shuts off (long enough to read the description)
 const unsigned long menuTimeUp = 60000;        // menu shuts off after one minute of button inactivity
 
 static unsigned long menuTime = 0;
@@ -532,10 +533,43 @@ static void drawTrills() {
 }
 #endif
 
+// Print one '\n'-separated block of text, each line starting at x = 0.
+// Returns the y just below the last line.
+static int drawPatchLines(const char *text, int y, int size, int lineHeight) {
+    display.setTextSize(size);
+    while (*text) {
+        display.setCursor(0, y);
+        while (*text && *text != '\n') {
+            display.write(*text++);
+        }
+        if (*text == '\n') {
+            text++;
+        }
+        y += lineHeight;
+    }
+    return y;
+}
+
+// Patch view for a patch that has a name (patchnames.h): the number small in
+// the top right corner, the title in the 2x font, the description under it.
+static void drawNamedPatch(const PatchName &name) {
+    display.setTextSize(1);
+    display.setCursor(patch < 10 ? 122 : (patch < 100 ? 116 : 110), 0);
+    display.print(patch);
+    int y = drawPatchLines(name.title, 10, 2, 16);
+    if (name.desc) {
+        drawPatchLines(name.desc, y + 3, 1, 9);
+    }
+}
+
 static void drawPatchView() {
     display.clearDisplay();
     if (FPD) {
         drawTrills();
+    }
+    if (FPD < 2 && patch >= 1 && patch <= 128 && patchNames[patch - 1].title) {
+        drawNamedPatch(patchNames[patch - 1]);
+        return;
     }
     display.setTextSize(6);
     if (FPD < 2) {

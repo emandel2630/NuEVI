@@ -34,3 +34,18 @@ on the NuEVI to access this). Upon resetting, it should upload the new firmware 
 
 After uploading new firmware, you may need to reset the config memory of the NuEVI. To do this, press
 and hold the MENU and ENTER buttons while turning on the NuEVI. Note that this resets all sensor calibrations too. For new versions this should not be neccessary, as value and version checks are in place.
+
+## Patch names on the display
+
+The patch view shows a title and a short description instead of the bare
+number for every slot listed in `NuEVI/patchnames.tsv` (the number stays, small,
+in the top right corner; unlisted slots keep the big number). The list comes
+from the RaspiSynth patch bank:
+
+    tools/gen_patchnames.py ../raspi-vital/deploy/vitalsynth/patches/display.tsv
+
+copies it to `NuEVI/patchnames.tsv` and regenerates `NuEVI/patchnames.h`; build
+and flash as usual afterwards. The slot numbers in that file are the synth's
+Program Change numbers, so do this again whenever the bank on the synth is
+renumbered. The patch view now stays up for 4 s instead of 2 so the description
+can be read.
