@@ -718,9 +718,35 @@ static void testSimpleMode() {
     ChordVoicerConfig cfg;
     chordVoicerDefaults(&cfg);
     cfg.simple = 1;
-    cfg.bassMode = CHORD_BASS_SELF; // must be ignored
-    cfg.lilOffset = 6;              // must be ignored
+    cfg.bassMode = CHORD_BASS_EXTERNAL;
+    cfg.lilOffset = 6; // must be ignored
     char got[64], what[64];
+
+    // 0. BASS SOLO adds the root in the C2-B2 bass window under exactly the
+    //    chord that BASS WITH would play.
+    {
+        ChordVoicerConfig solo = cfg;
+        solo.bassMode = CHORD_BASS_SELF;
+        int bad = 0;
+        for (uint8_t root = 0; root < 12; root++)
+            for (int q = 0; q < CQ_COUNT; q++) {
+                ChordVoicing with, self;
+                chordVoice(root, (ChordQuality)q, &cfg, nullptr, &with);
+                chordVoice(root, (ChordQuality)q, &solo, nullptr, &self);
+                bool ok = self.bassCount == 1 && self.count == with.count + 1 &&
+                          self.notes[0] % 12 == root && self.notes[0] >= 36 && self.notes[0] <= 47 &&
+                          self.notes[0] < self.notes[1];
+                for (int i = 0; ok && i < with.count; i++)
+                    ok = self.notes[i + 1] == with.notes[i];
+                if (!ok && bad++ < 3) {
+                    formatVoicing(&self, got, sizeof got);
+                    snprintf(what, sizeof what, "simple bass %s %s", PC[root], QNAME[q]);
+                    fail(what, got);
+                }
+            }
+        if (!bad)
+            printf("  BASS SOLO adds the root C2-B2 under the unchanged chord\n");
+    }
 
     // 1. First chord (nothing to lead from) is root position, root in C3-B3.
     for (uint8_t root = 0; root < 12; root++)

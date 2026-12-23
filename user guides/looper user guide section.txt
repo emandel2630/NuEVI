@@ -1,0 +1,108 @@
+LOOPER (PINKY KEY = LOP)
+
+Set SETUP CTRLS - PINKY KEY to LOP and the pinky key becomes a one-button
+looper, used exactly like a single-footswitch looper pedal. The looping
+itself happens in the synth (the RaspiSynth's vitalsynth, loop_cc in
+vitalsynth.conf): it records the synth's own sound, so whatever you play -
+single lines, chords, arpeggios - goes into the loop.
+
+
+THE BUTTON
+
+  Tap          empty      -> start recording
+               recording  -> close the loop and play it
+               playing    -> start overdubbing (a new layer)
+               overdubbing-> stop overdubbing (keeps playing)
+               stopped    -> play from the top (on release - see below)
+  Double-tap   stop (the loop is kept)
+  Hold 0.6 s   playing    -> undo the newest layer. Each hold removes one
+                             more, newest first; when only the first
+                             recording is left, a hold clears the loop.
+               stopped    -> clear the loop
+
+A tap acts the instant the key is touched, so you can close a loop or start
+an overdub right on the beat, in the middle of a phrase, while blowing. A
+double-tap or hold takes back what its first touch did before acting: a
+double-tap while playing does not leave a fraction-of-a-second overdub
+behind, and a hold while playing does not start one.
+
+When the loop is STOPPED the press waits instead: let go within 0.6 s and it
+plays from the top (as you let go), keep holding and it clears - the loop
+never starts playing on the way to a clear.
+
+To start over: double-tap to stop, then hold to clear.
+
+Undo depth: every layer keeps what it covered, in a 240 second memory pool
+(loop_undo_seconds), so a 10 s loop can undo 24 layers and a full 60 s loop
+4 (32 at most). Overdub as much as you like - past that depth the oldest
+layers simply become part of the loop for good. There is no redo.
+
+The loop can be up to 60 seconds (loop_max_seconds on the synth). Recording
+past that closes the loop automatically. The loop seam is crossfaded, and
+overdubs fade in and out over a few milliseconds, so nothing clicks.
+Changing patches does not affect the loop - play a new sound over it.
+
+
+LOOP VOLUME
+
+Hold the pinky, then touch a pitch-bend plate: up plate louder, down plate
+quieter, 3 dB per touch, from silent up to +6 dB. Touch again for another
+step. That pinky press does nothing to the loop itself (no tap, no hold), and
+the plates neither bend nor change chords while you do it. A new loop starts
+at full volume again.
+
+Pinky FIRST, then the plate: a plate already touched when the pinky goes
+down is not a volume step. Not while Chord Mode is armed with CHANGE = PLATE,
+where pinky and plates choose chords.
+
+
+THE LOOPER LIGHT
+
+While there is a loop, the P (portamento) LED shows what the looper is doing:
+
+  recording     on, bright
+  playing       dim, with a bright blink at the top of each pass
+  overdubbing   bright, with a short dark blink at the top of each pass
+  stopped       a short dim blink every second (the loop is kept)
+  undo          a quick flicker
+
+Once the loop is cleared the LED goes back to showing portamento. The blink at
+the top of each pass shows where the loop starts again - handy for timing the
+next overdub or the moment to come in.
+
+The synth cannot talk back to the EWI, so the EWI works the state out from the
+button presses it sent, using the synth looper's own rules and timings (the
+60 second limit included). If the light ever disagrees with what you hear -
+the synth was restarted, or a press was lost over the wireless link -
+double-tap and then hold: both are empty again and back in step.
+
+
+ARMING CHORD MODE WITH THE PINKY AS LOOPER
+
+Poly modes are normally armed with Pinky + Special. With PINKY KEY = LOP,
+touch Special FIRST and then the pinky: that arms without touching the
+loop. The old order (pinky first, then Special) still arms, but the pinky
+touch has already been sent as a tap - the synth takes it back when Special
+follows within a moment, so it is harmless, just less clean. Touch Special
+alone to disarm, as before.
+
+
+THE PINKY IN CHORD MODE
+
+With Chord Mode armed and CHANGE = PLATE (PLAY ROOT or MEL) the pinky is a
+chord key (major 7 on its own, m7b5 / dim7 with a plate - see the chord mode
+guide) and not the looper button. Disarm (touch Special) and it is the looper again. So to
+loop a chord progression: tap to record, arm (Special, then pinky), comp,
+disarm, tap to close. With CHANGE = TRILL or OFF the pinky stays the looper
+while armed.
+
+
+WHAT IS SENT
+
+CC85 with value 1 (tap), 2 (double-tap), 3 (hold) or 4 (take back the last
+tap), and CC84 for the loop volume (absolute: 100 = 0 dB, 0.5 dB per step,
+0 = silent). The EWI works out double-taps and holds itself and sends them as
+separate messages, so a message lost over the wireless link can only lose
+an action - it can never turn into a different one. (A lost "button
+released" would otherwise look like a hold, and a hold clears the loop.)
+Other synths ignore CC85 and CC84.

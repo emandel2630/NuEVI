@@ -53,7 +53,9 @@ void updateSensorLEDs() {
     } else {
         analogWrite(bLedPin, 0);
     }
-    if (portIsOn) { // portamento indicator LED, labeled "P" on PCB
+    if (loopLightLevel >= 0) { // the looper light has the P LED (NuEVI.ino loopLightService)
+        analogWrite(pLedPin, loopLightLevel);
+    } else if (portIsOn) { // portamento indicator LED, labeled "P" on PCB
         analogWrite(pLedPin, map(constrain(oldport, 0, 127), 0, 127, MIN_LED_BRIGHTNESS, PORTAM_LED_BRIGHTNESS));
     } else {
         analogWrite(pLedPin, 0);
