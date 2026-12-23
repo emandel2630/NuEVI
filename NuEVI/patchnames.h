@@ -4,7 +4,7 @@
 #ifndef __PATCHNAMES_H
 #define __PATCHNAMES_H
 
-#define PATCH_NAME_COUNT 100
+#define PATCH_NAME_COUNT 128
 
 struct PatchName {
     const char *title;
@@ -12,132 +12,132 @@ struct PatchName {
 };
 
 static const PatchName patchNames[128] = {
-    {nullptr, nullptr}, // 1
-    {nullptr, nullptr}, // 2
-    {nullptr, nullptr}, // 3
-    {nullptr, nullptr}, // 4
-    {nullptr, nullptr}, // 5
-    {nullptr, nullptr}, // 6
-    {nullptr, nullptr}, // 7
-    {nullptr, nullptr}, // 8
-    {nullptr, nullptr}, // 9
-    {nullptr, nullptr}, // 10
-    {nullptr, nullptr}, // 11
-    {nullptr, nullptr}, // 12
-    {nullptr, nullptr}, // 13
-    {nullptr, nullptr}, // 14
-    {nullptr, nullptr}, // 15
-    {nullptr, nullptr}, // 16
-    {nullptr, nullptr}, // 17
-    {nullptr, nullptr}, // 18
-    {nullptr, nullptr}, // 19
-    {nullptr, nullptr}, // 20
-    {nullptr, nullptr}, // 21
-    {nullptr, nullptr}, // 22
-    {nullptr, nullptr}, // 23
-    {nullptr, nullptr}, // 24
-    {nullptr, nullptr}, // 25
-    {nullptr, nullptr}, // 26
-    {nullptr, nullptr}, // 27
-    {nullptr, nullptr}, // 28
-    {"Brecker\nOB Stack", "Octave saws, breath\nopens the filter"}, // 29 29-brecker-ob-stack
-    {"Steiner\nHorn", "Analog EVI saw, dry\nand resonant"}, // 30 30-steiner-horn
-    {"Lyricon\nReed", "Hollow pulse, narrows\nas you blow"}, // 31 31-lyricon-reed
-    {"Truth Lead", "T-Square EWI lead:\nbright saw+pulse,\nping-pong delay"}, // 32 32-truth-lead
-    {"Lucky Man", "Moog squares with\nlong always-on glide"}, // 33 33-lucky-man
-    {"Shine On\nHorn", "Mellow Minimoog saw,\nslow swell"}, // 34 34-shine-on-horn
-    {"Hammer\nLead", "Guitar-like driven\nlead, made to bend"}, // 35 35-hammer-lead
-    {"Corea Mini", "3-osc Minimoog with a\nresonant bark"}, // 36 36-corea-mini
-    {"Duke Funk\nLead", "Squelchy pulse, lazy\nglide"}, // 37 37-duke-funk-lead
-    {"Birdland\nLead", "Brassy ARP\nsaw+square, chorus"}, // 38 38-birdland-lead
-    {"Metheny\nGR-300", "Octave saws rise into\nthe note"}, // 39 39-metheny-gr300
-    {"Holdsworth\nSynthAxe", "Breathy, soft and\nwide"}, // 40 40-holdsworth-axe
-    {"Mays Pipe\nLead", "Pure pipe tone, late\nvibrato"}, // 41 41-mays-pipe-lead
-    {"Jump Brass", "Detuned Oberheim\nsaws, wide open, bite\non attack"}, // 42 42-jump-brass
-    {"Tom Sawyer\nGrowl", "Resonant filter falls\nafter attack"}, // 43 43-tom-sawyer-growl
-    {"Final\nCountdown", "Bright fanfare saw\nsection"}, // 44 44-final-brass
-    {"Bladerunr\nBrass", "CS-80 slow bloom,\nhuge room"}, // 45 45-blade-runner-brass
-    {"Cars Sync\nLead", "Hard sync swept by\nbreath"}, // 46 46-cars-sync-lead
-    {"Franken-\nstein Lead", "Raw ARP, dirty filter\nsweep"}, // 47 47-frankenstein-lead
-    {"Axel Lead", "Axel F Jupiter lead:\nsaw+pulse, snappy\nfilter"}, // 48 48-axel-lead
-    {"Take On\nLead", "Bright narrow pulse +\noctave saw"}, // 49 49-take-on-lead
-    {"Sweet\nDreams", "Gritty saw, square an\noctave below"}, // 50 50-sweet-dreams
-    {"Winwood\nLead", "Hollow, gliding,\nleaning vibrato"}, // 51 51-winwood-lead
-    {"Wakeman\nMini", "Bright saws + square,\nfast vibrato"}, // 52 52-wakeman-mini
-    {"Pro\nSoloist", "Nasal ARP pulse,\ngrowls when pushed"}, // 53 53-pro-soloist
-    {"Da Funk\nLead", "Screaming filter,\noverdrive, dry"}, // 54 54-da-funk-lead
-    {"G-Funk\nWhistle", "Pure tone 8va, slides\neverywhere"}, // 55 55-g-funk-whistle
-    {"Troutman\nTalkbox", "Vowel filter, breath\nopens mouth"}, // 56 56-troutman-talkbox
-    {"Flashlight\nBass", "Moog saws 8vb,\nsquelchy attack"}, // 57 57-flash-light-bass
-    {"Chameleon\nBass", "Plucky rubbery ARP\nbass, 8vb"}, // 58 58-chameleon-bass
-    {"Boogie Wah\nBass", "Stevie Moog bass,\nbreath is wah"}, // 59 59-boogie-wah-bass
-    {"Thriller\nBass", "Tight saw+pulse over\na sine sub"}, // 60 60-thriller-bass
-    {"Superstit.\nClav", "Thin biting clavinet\npluck"}, // 61 61-superstition-clav
-    {"Rhodes Mk1", "Suitcase EP: round\nbark, slow stereo\ntremolo"}, // 62 62-rhodes-mk1
-    {"Wurli 200", "Reedy, slightly\noverdriven EP with\nfast tremolo"}, // 63 63-wurli-200
-    {"DX Tine EP", "80s FM ballad piano,\nglassy bell attack,\nchorus"}, // 64 64-dx-tine-ep
-    {"B3 Jazz", "Jimmy Smith: 888\ndrawbars, percussion,\nslow Leslie"}, // 65 65-b3-jazz
-    {"B3 Rock", "Jon Lord: all\ndrawbars, overdriven,\nfast Leslie"}, // 66 66-b3-rock
-    {"Vox Combo\nOrgan", "Thin reedy 60s organ\n+ vibrato"}, // 67 67-vox-combo-organ
-    {"Strawberry\nFlutes", "Wobbly Mellotron tape\nflutes"}, // 68 68-strawberry-flutes
-    {"Solina\nStrings", "70s string machine,\nswirly chorus"}, // 69 69-solina-strings
-    {"Fantasia\nBells", "Chime attack, breath\nswells pad"}, // 70 70-fantasia-bells
-    {"Vibraphone", "Jazz vibes: mallet on\nmetal bar, motor\nturning"}, // 71 71-vibraphone
-    {"Steel Pan", "Ringing octave and\ntwelfth, pitch dips\non strike"}, // 72 72-steel-pan
-    {"Trumpet", "Open horn: brightens\nhard as you push,\ntongued scoop"}, // 73 73-trumpet
-    {"Harmon\nMute", "Miles: thin, buzzy\nand intimate"}, // 74 74-harmon-mute
-    {"Flugelhorn", "Darker, rounder\ntrumpet with soft\nattack, for ballads"}, // 75 75-flugelhorn
-    {"Trombone", "Broad and brassy,\n8vb, slides between\nslurred notes"}, // 76 76-trombone
-    {"French\nHorn", "Distant, mellow,\nbrassy when blown"}, // 77 77-french-horn
-    {"Brass\nSection", "Trumpets over bones,\nfor stabs"}, // 78 78-brass-section
-    {"Tenor Sax", "Husky and wide,\ngrowls when you\noverblow"}, // 79 79-tenor-sax
-    {"Alto Sax", "Brighter and more\nvocal, sings up high"}, // 80 80-alto-sax
-    {"Soprano\nSax", "Straight, nasal and\npiercing"}, // 81 81-soprano-sax
-    {"Bari Sax", "Reedy honk and\ngravel, 8vb, for funk\nhorn lines"}, // 82 82-bari-sax
-    {"Clarinet", "Hollow and woody down\nlow, clear on top, no\nvibrato"}, // 83 83-clarinet
-    {"Bass\nClarinet", "Dark wood and air,\n8vb"}, // 84 84-bass-clarinet
-    {"Oboe", "Narrow nasal double\nreed, gentle late\nvibrato"}, // 85 85-oboe
-    {"Bassoon", "Dry reedy buzz with a\nhollow chest, 8vb"}, // 86 86-bassoon
-    {"Flute", "Pure with a breath of\nair, chiff on the\ntongue"}, // 87 87-flute
-    {"Jazz Flute", "Breathy alto flute,\nsings into a growl\noverblown"}, // 88 88-jazz-flute
-    {"Pan Flute", "Hollow pipe wrapped\nin pitched air"}, // 89 89-pan-flute
-    {"Shakuhachi", "Breathy bamboo, bends\nup into notes, slow\nvibrato"}, // 90 90-shakuhachi
-    {"Blues Harp", "Amplified harmonica,\ncupped mic,\noverdriven amp"}, // 91 91-blues-harp
-    {"Chromatic\nHarmonica", "Stevie/Toots: sweet\nand clean"}, // 92 92-chromatic-harmonica
-    {"Violin", "Solo bow, noise on\nthe attack, vibrato\nblooms late"}, // 93 93-violin
-    {"Cello", "Dark, woody and\nclose-miked, 8vb"}, // 94 94-cello
-    {"String\nSection", "Slow bows in octaves"}, // 95 95-string-section
-    {"Fretless\nBass", "Jaco mwah, slides,\nchorus, 8vb"}, // 96 96-fretless-bass
-    {"Jazz\nGuitar", "Hollow-body, dark\nround pluck"}, // 97 97-jazz-guitar
-    {"Sustain\nGuitar", "Overdriven lead,\nfeedback bloom"}, // 98 98-sustain-guitar
-    {"Wah Guitar", "Funk guitar: your\nbreath rocks the wah\npedal"}, // 99 99-wah-guitar
-    {"Electric\nSitar", "Buzzing-bridge pluck,\nDo It Again"}, // 100 100-electric-sitar
-    {"Vocal Ooh", "Soft round wordless\nooh with a singer's\nvibrato"}, // 101 101-vocal-ooh
-    {"Vocal Aah", "Open aah that opens\nwider as you blow"}, // 102 102-vocal-aah
-    {"Scat Doo", "Every tongued note\nsays doo-wah"}, // 103 103-scat-doo
-    {"Theremin", "One pure tone, always\nsliding, always\ntrembling"}, // 104 104-theremin
-    {"PWM Lead", "Restless pulse width,\nthick without detune"}, // 105 105-pwm-lead
-    {"Hollow\nSquare", "Plain vintage square,\ncuts through"}, // 106 106-hollow-square
-    {"Soft\nTriangle", "Mellow triangle +\nsub, for ballads"}, // 107 107-soft-triangle
-    {"Supersaw\nArena", "Five detuned saws,\nstadium lead"}, // 108 108-supersaw-arena
-    {"Quartal\nStack", "Stacked fourths,\nMcCoy voicings"}, // 109 109-quartal-stack
-    {"Power Fuzz", "Root, fifth and low\noctave through fuzz,\nfor riffs"}, // 110 110-power-fuzz
-    {"Octave\nFuzz", "Blow harder, the\noctave tears out"}, // 111 111-octave-fuzz
-    {"FM Growl", "FM depth on breath:\nsmooth to snarling"}, // 112 112-fm-growl
-    {"Ring Metal", "Clangorous ring mod\nagainst a fifth,\ntracks pitch"}, // 113 113-ring-metal
-    {"Vowel\nMorph", "Breath shifts the\nvowel, oh to ee"}, // 114 114-vowel-morph
-    {"Chip Lead", "8-bit console pulses,\ncrunch and fast\nvibrato"}, // 115 115-chip-lead
-    {"Phase\nFusion", "70s saw+pulse, phaser\nand flanger"}, // 116 116-phase-fusion
-    {"Taurus\nBass", "Moog pedals: huge\nslow saws, 8vb"}, // 117 117-taurus-bass
-    {"Sub Glide", "808-style sine sub\nwith grit, slides,\n8vb"}, // 118 118-sub-glide
-    {"Acid 303", "Squealing diode\nfilter: breath is\ncutoff and accent"}, // 119 119-acid-303
-    {"Wobble\nBass", "Wobble speeds up as\nyou blow"}, // 120 120-wobble-bass
-    {"Warm Pad", "Slow analog pad,\nswells with breath\nand hangs"}, // 121 121-warm-pad
-    {"Glass Pad", "Bell-like digital\nshimmer into a long\ndelay"}, // 122 122-glass-pad
-    {"Choir Pad", "Distant voices whose\nvowel drifts on its\nown"}, // 123 123-choir-pad
-    {"Tape Lo-Fi\nLead", "Worn cassette wow and\nhiss"}, // 124 124-tape-lofi-lead
-    {"Sample &\nHold Lead", "Filter jumps at\nrandom 8x a second"}, // 125 125-sample-hold-lead
-    {"Bell Wind", "Blown inharmonic\nbells sustained by\nbreath"}, // 126 126-bell-wind
+    {"Saw Lead", "Plain saw, breath\nopens the filter"}, // 1 01-saw-lead
+    {"Black Mkt\nBass", "Saw over a sub,\nplucked filter"}, // 2 02-black-market-bass
+    {"Phase\nSquares", "Three squares through\na phaser, dry"}, // 3 03-phase-squares-dry
+    {"5ths Saw", "Saws stacked a fifth\napart with a sub, dry"}, // 4 04-5ths-saw-dry
+    {"Bloopin", "Resonant bloopy saw +\nsub, chorus and delay"}, // 5 05-bloopin
+    {"OB-Xa Jump\nBrass", "Van Halen: stacked\ndetuned saws"}, // 6 06-obxa-jump-brass
+    {"Blade Horn", "Cinematic octave-saw\nhorn, slow bright\nbloom"}, // 7 07-blade-horn
+    {"Brecker\nOB Stack", "Octave saws, breath\nopens the filter"}, // 8 08-brecker-ob-stack
+    {"Steiner\nHorn", "Analog EVI saw, dry\nand resonant"}, // 9 09-steiner-horn
+    {"Lyricon\nReed", "Hollow pulse, narrows\nas you blow"}, // 10 10-lyricon-reed
+    {"Truth Lead", "T-Square EWI lead:\nbright saw+pulse,\nping-pong delay"}, // 11 11-truth-lead
+    {"Lucky Man", "Moog squares with\nlong always-on glide"}, // 12 12-lucky-man
+    {"Shine On\nHorn", "Mellow Minimoog saw,\nslow swell"}, // 13 13-shine-on-horn
+    {"Hammer\nLead", "Guitar-like driven\nlead, made to bend"}, // 14 14-hammer-lead
+    {"Corea Mini", "3-osc Minimoog with a\nresonant bark"}, // 15 15-corea-mini
+    {"Duke Funk\nLead", "Squelchy pulse, lazy\nglide"}, // 16 16-duke-funk-lead
+    {"Birdland\nLead", "Brassy ARP\nsaw+square, chorus"}, // 17 17-birdland-lead
+    {"Metheny\nGR-300", "Octave saws rise into\nthe note"}, // 18 18-metheny-gr300
+    {"Holdsworth\nSynthAxe", "Breathy, soft and\nwide"}, // 19 19-holdsworth-axe
+    {"Mays Pipe\nLead", "Pure pipe tone, late\nvibrato"}, // 20 20-mays-pipe-lead
+    {"Tom Sawyer\nGrowl", "Resonant filter falls\nafter attack"}, // 21 21-tom-sawyer-growl
+    {"Final\nCountdown", "Bright fanfare saw\nsection"}, // 22 22-final-brass
+    {"Cars Sync\nLead", "Hard sync swept by\nbreath"}, // 23 23-cars-sync-lead
+    {"Franken-\nstein Lead", "Raw ARP, dirty filter\nsweep"}, // 24 24-frankenstein-lead
+    {"Axel Lead", "Axel F Jupiter lead:\nsaw+pulse, snappy\nfilter"}, // 25 25-axel-lead
+    {"Take On\nLead", "Bright narrow pulse +\noctave saw"}, // 26 26-take-on-lead
+    {"Sweet\nDreams", "Gritty saw, square an\noctave below"}, // 27 27-sweet-dreams
+    {"Winwood\nLead", "Hollow, gliding,\nleaning vibrato"}, // 28 28-winwood-lead
+    {"Wakeman\nMini", "Bright saws + square,\nfast vibrato"}, // 29 29-wakeman-mini
+    {"Pro\nSoloist", "Nasal ARP pulse,\ngrowls when pushed"}, // 30 30-pro-soloist
+    {"Da Funk\nLead", "Screaming filter,\noverdrive, dry"}, // 31 31-da-funk-lead
+    {"G-Funk\nWhistle", "Pure tone 8va, slides\neverywhere"}, // 32 32-g-funk-whistle
+    {"Troutman\nTalkbox", "Vowel filter, breath\nopens mouth"}, // 33 33-troutman-talkbox
+    {"Flashlight\nBass", "Moog saws 8vb,\nsquelchy attack"}, // 34 34-flash-light-bass
+    {"Chameleon\nBass", "Plucky rubbery ARP\nbass, 8vb"}, // 35 35-chameleon-bass
+    {"Boogie Wah\nBass", "Stevie Moog bass,\nbreath is wah"}, // 36 36-boogie-wah-bass
+    {"Thriller\nBass", "Tight saw+pulse over\na sine sub"}, // 37 37-thriller-bass
+    {"Rhodes\nRiders", "Mellow suitcase,\nround tine"}, // 38 38-rhodes-riders-on-the-storm
+    {"Rhodes\nPhaser", "Just the Way You Are,\nslow phaser"}, // 39 39-rhodes-phaser-just-the-way
+    {"Dyno\nRhodes", "Glassy 80s ballad,\nbell forward"}, // 40 40-rhodes-dyno-80s-ballad
+    {"Wurlitzer\nDreamer", "Nasal reed piano,\nbarks when pushed"}, // 41 41-wurlitzer-dreamer
+    {"DX7\nE.Piano", "FM tine over a glassy\nbody"}, // 42 42-dx7-epiano-80s
+    {"Clavinet\nD6", "Superstition; wheel\nis the wah"}, // 43 43-clavinet-superstition
+    {"CP-70\nEl. Grand", "Thin bright strings,\nNew Year's Day"}, // 44 44-cp70-electric-grand
+    {"B3 Jazz\nJ. Smith", "888 drawbars with\npercussion"}, // 45 45-b3-jazz-jimmy-smith
+    {"B3 Whiter\nShade", "Soft drawbars, wheel\nspeeds Leslie"}, // 46 46-b3-whiter-shade-of-pale
+    {"B3 Rock\nSmoke", "All drawbars, blow\nfor more growl"}, // 47 47-b3-rock-smoke-on-the-water
+    {"Vox Light\nMy Fire", "Thin, bright, reedy\n60s organ"}, // 48 48-vox-light-my-fire
+    {"Farfisa\nWoolyBully", "Buzzy, nasal garage\norgan"}, // 49 49-farfisa-wooly-bully
+    {"Pipe Organ\nToccata", "Church organ, wheel\npulls more stops"}, // 50 50-pipe-organ-toccata
+    {"Mellotron\nFlutes", "Strawberry Fields,\nwobbly tape"}, // 51 51-mellotron-strawberry-flutes
+    {"Mellotron\nStrings", "White Satin: grainy,\nhaunted"}, // 52 52-mellotron-white-satin-strings
+    {"Solina\nOxygene", "String machine,\ntriple chorus"}, // 53 53-solina-oxygene-strings
+    {"Harpsi-\nchord", "Golden Brown, tongue\neach pluck"}, // 54 54-harpsichord-golden-brown
+    {"Glassline\nBells", "Glassy bells, tail\nrings on"}, // 55 55-glassline-bells
+    {"Drawbar\nOrgan", "Full organ, rotary\nswirl, breath swell"}, // 56 56-drawbar-organ
+    {"Fantasia\nBells", "Chime attack, breath\nswells pad"}, // 57 57-fantasia-bells
+    {"Vibraphone", "Jazz vibes: mallet on\nmetal bar, motor\nturning"}, // 58 58-vibraphone
+    {"Steel Pan", "Ringing octave and\ntwelfth, pitch dips\non strike"}, // 59 59-steel-pan
+    {"Airstream\nFlute", "Breathy flute, air\nalways present"}, // 60 60-airstream-flute
+    {"Velvet\nBrass", "Brass section, tongue\nfor a blip"}, // 61 61-velvet-brass
+    {"Bluesharp\nReed", "Reedy harmonica, two\nreeds when pushed"}, // 62 62-bluesharp-reed
+    {"Growl Sax", "Jazz/funk sax, blow\nhard for growl"}, // 63 63-growl-sax
+    {"Pan Chiff", "Pan flute, breath\nchiff on tongued\nnotes"}, // 64 64-pan-chiff
+    {"Trumpet", "Open horn: brightens\nhard as you push,\ntongued scoop"}, // 65 65-trumpet
+    {"Harmon\nMute", "Miles: thin, buzzy\nand intimate"}, // 66 66-harmon-mute
+    {"Flugelhorn", "Darker, rounder\ntrumpet with soft\nattack, for ballads"}, // 67 67-flugelhorn
+    {"Trombone", "Broad and brassy,\n8vb, slides between\nslurred notes"}, // 68 68-trombone
+    {"French\nHorn", "Distant, mellow,\nbrassy when blown"}, // 69 69-french-horn
+    {"Brass\nSection", "Trumpets over bones,\nfor stabs"}, // 70 70-brass-section
+    {"Tenor Sax", "Husky and wide,\ngrowls when you\noverblow"}, // 71 71-tenor-sax
+    {"Alto Sax", "Brighter and more\nvocal, sings up high"}, // 72 72-alto-sax
+    {"Soprano\nSax", "Straight, nasal and\npiercing"}, // 73 73-soprano-sax
+    {"Bari Sax", "Reedy honk and\ngravel, 8vb, for funk\nhorn lines"}, // 74 74-bari-sax
+    {"Clarinet", "Hollow and woody down\nlow, clear on top, no\nvibrato"}, // 75 75-clarinet
+    {"Bass\nClarinet", "Dark wood and air,\n8vb"}, // 76 76-bass-clarinet
+    {"Oboe", "Narrow nasal double\nreed, gentle late\nvibrato"}, // 77 77-oboe
+    {"Bassoon", "Dry reedy buzz with a\nhollow chest, 8vb"}, // 78 78-bassoon
+    {"Flute", "Pure with a breath of\nair, chiff on the\ntongue"}, // 79 79-flute
+    {"Jazz Flute", "Breathy alto flute,\nsings into a growl\noverblown"}, // 80 80-jazz-flute
+    {"Shakuhachi", "Breathy bamboo, bends\nup into notes, slow\nvibrato"}, // 81 81-shakuhachi
+    {"Chromatic\nHarmonica", "Stevie/Toots: sweet\nand clean"}, // 82 82-chromatic-harmonica
+    {"Silk\nStrings", "Detuned ensemble with\na bowed tail"}, // 83 83-silk-strings
+    {"Theremin\nWhistle", "Singing sine 8va,\nlong glide"}, // 84 84-theremin-whistle
+    {"Theremin", "Breath is swell and\ntone, long legato\nglide"}, // 85 85-theremin
+    {"Violin", "Solo bow, noise on\nthe attack, vibrato\nblooms late"}, // 86 86-violin
+    {"Cello", "Dark, woody and\nclose-miked, 8vb"}, // 87 87-cello
+    {"Fretless\nBass", "Jaco mwah, slides,\nchorus, 8vb"}, // 88 88-fretless-bass
+    {"Jazz\nGuitar", "Hollow-body, dark\nround pluck"}, // 89 89-jazz-guitar
+    {"Sustain\nGuitar", "Overdriven lead,\nfeedback bloom"}, // 90 90-sustain-guitar
+    {"Wah Guitar", "Funk guitar: your\nbreath rocks the wah\npedal"}, // 91 91-wah-guitar
+    {"Electric\nSitar", "Buzzing-bridge pluck,\nDo It Again"}, // 92 92-electric-sitar
+    {"Vocal Ooh", "Soft round wordless\nooh with a singer's\nvibrato"}, // 93 93-vocal-ooh
+    {"Vocal Aah", "Open aah that opens\nwider as you blow"}, // 94 94-vocal-aah
+    {"Scat Doo", "Every tongued note\nsays doo-wah"}, // 95 95-scat-doo
+    {"Celeste\nLead", "Airy, from Infinite\nAmethyst"}, // 96 96-celeste-resurrection-lead
+    {"Soft Wind", "Soft saw that changes\nshape as you blow"}, // 97 97-soft-wind
+    {"Loretta", "Rhodes wave + saw,\nbreath opens filter"}, // 98 98-loretta
+    {"Squelchy", "Saw+squares, breath\nmorphs, phaser"}, // 99 99-squelchy-dry
+    {"Formant\nFun", "Talking filter,\nbreath moves vowel"}, // 100 100-formant-fun
+    {"Fire-\nbreather", "Screaming drive,\nbreath adds grit"}, // 101 101-firebreather-lead
+    {"Warm Moog\nGlide", "Ladder voice, sub\nblooms in"}, // 102 102-warm-moog-glide
+    {"Laser Funk", "Breath sweeps the\noscillator sync"}, // 103 103-laser-funk
+    {"Vowel\nMorph", "Breath goes from ooh\nto ahh"}, // 104 104-vowel-morph
+    {"8-Bit Hero", "Chiptune pulse,\nbreath is the volume"}, // 105 105-8bit-hero
+    {"PWM Lead", "Restless pulse width,\nthick without detune"}, // 106 106-pwm-lead
+    {"Hollow\nSquare", "Plain vintage square,\ncuts through"}, // 107 107-hollow-square
+    {"Soft\nTriangle", "Mellow triangle +\nsub, for ballads"}, // 108 108-soft-triangle
+    {"Supersaw\nArena", "Five detuned saws,\nstadium lead"}, // 109 109-supersaw-arena
+    {"Quartal\nStack", "Stacked fourths,\nMcCoy voicings"}, // 110 110-quartal-stack
+    {"Power Fuzz", "Root, fifth and low\noctave through fuzz,\nfor riffs"}, // 111 111-power-fuzz
+    {"Octave\nFuzz", "Blow harder, the\noctave tears out"}, // 112 112-octave-fuzz
+    {"FM Growl", "FM depth on breath:\nsmooth to snarling"}, // 113 113-fm-growl
+    {"Ring Metal", "Clangorous ring mod\nagainst a fifth,\ntracks pitch"}, // 114 114-ring-metal
+    {"Phase\nFusion", "70s saw+pulse, phaser\nand flanger"}, // 115 115-phase-fusion
+    {"Reese\nGrowl", "Dark beating saws,\nbreath growls"}, // 116 116-reese-growl
+    {"Acid\nSquelch", "303 style, breath\nrides the sweep"}, // 117 117-acid-squelch
+    {"Sub Whale", "Clean deep sub 8vb,\nbreath is level"}, // 118 118-sub-whale
+    {"Electric\nBass", "Plain, with a real\nrecorded pluck"}, // 119 119-clean-electric-bass
+    {"Taurus\nBass", "Moog pedals: huge\nslow saws, 8vb"}, // 120 120-taurus-bass
+    {"Wobble\nBass", "Wobble speeds up as\nyou blow"}, // 121 121-wobble-bass
+    {"Warm Pad", "Slow analog pad,\nswells with breath\nand hangs"}, // 122 122-warm-pad
+    {"Glass Pad", "Bell-like digital\nshimmer into a long\ndelay"}, // 123 123-glass-pad
+    {"Choir Pad", "Distant voices whose\nvowel drifts on its\nown"}, // 124 124-choir-pad
+    {"Tape Lo-Fi\nLead", "Worn cassette wow and\nhiss"}, // 125 125-tape-lofi-lead
+    {"Sample &\nHold Lead", "Filter jumps at\nrandom 8x a second"}, // 126 126-sample-hold-lead
     {"Accordion\nMusette", "Three beating reeds,\nbreath=bellows"}, // 127 127-accordion-musette
     {"Kalimba", "Short round thumb-\npiano pluck with a\nmetallic tick"}, // 128 128-kalimba
 };
